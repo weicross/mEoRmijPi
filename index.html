@@ -1,8 +1,18 @@
 <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="color-scheme" content="dark light">
+    <title>视觉小说前端</title>
+    <meta name="description" content="视觉小说">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css" integrity="sha512-5VSZ94c6qdN934V3CyMfCVxYvBy06SnVAk0nnBYnCTsRmRykGGBqBPdZiZsa1+lZeXqIu58V38eRcVbk5C29Eg==" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js" integrity="sha512-EQg6Z9erjRzCQXDpUe1koXSPoaqeEniT730cdpShUMHbOWcZH/5LiCFYI8a9kaI0s5momkGLumZ5qX6LzN04hA==" crossorigin="anonymous"></script>
     <style>
         body {
-            background: #000000bf!important;
-            color: #f5f5f7!important
+            background: var(--app-background, #101828)!important;
+            color: var(--text-color, #f5f5f7)!important;
+            transition: background-color .3s ease, color .3s ease;
         }
     </style>
 <script type="module">
@@ -18,6 +28,189 @@
             a.r(t);
             const i = toastr;
             var o = a.n(i);
+            const BACKGROUND_COLOR_STORAGE_KEY = 'iswp_background_color';
+            const BACKGROUND_COLOR_PRESETS = {
+                aurora: {
+                    color: '#101828',
+                    label: '暮蓝·靛青'
+                },
+                velvet: {
+                    color: '#2b0f3a',
+                    label: '绛紫·暮霞'
+                },
+                linen: {
+                    color: '#f4ecd8',
+                    label: '奶油·暖沙'
+                }
+            };
+            const backgroundColorManager = {
+                presets: BACKGROUND_COLOR_PRESETS,
+                defaultKey: 'aurora',
+                storageKey: BACKGROUND_COLOR_STORAGE_KEY,
+                getSavedKey() {
+                    try {
+                        const e = localStorage.getItem(this.storageKey);
+                        if (e && this.presets[e])
+                            return e
+                    } catch (e) {}
+                    return this.defaultKey
+                },
+                saveKey(e) {
+                    try {
+                        localStorage.setItem(this.storageKey, e)
+                    } catch (e) {
+                        console.warn('无法保存背景色设置:', e)
+                    }
+                },
+                applyKey(e) {
+                    const t = this.presets[e] || this.presets[this.defaultKey];
+                    if (!t)
+                        return;
+                    const a = document.documentElement;
+                    a && a.style && (a.style.setProperty('--app-background', t.color),
+                    a.style.setProperty('--stage-fallback-bg', t.color))
+                }
+            };
+            const initialBackgroundColorKey = backgroundColorManager.getSavedKey();
+            backgroundColorManager.applyKey(initialBackgroundColorKey);
+            const applyGlobalBackgroundColor = e => {
+                const t = backgroundColorManager.presets[e] || backgroundColorManager.presets[backgroundColorManager.defaultKey];
+                if (!t)
+                    return;
+                document.documentElement.style.setProperty('--app-background', t.color),
+                document.documentElement.style.setProperty('--stage-fallback-bg', t.color),
+                document.body && (document.body.style.backgroundColor = t.color),
+                $('#app-container').css('background-color', t.color),
+                $('#content-area').css('background-color', t.color),
+                $('#view-novel').css('background-color', t.color)
+            }
+            ;
+            applyGlobalBackgroundColor(initialBackgroundColorKey);
+            class BrightnessManager {
+                cache = new Map;
+                mode = 'manual';
+                manualLevel = .3;
+                autoThreshold = 150;
+                maxOverlayOpacity = .5;
+                canvas = null;
+                ctx = null;
+                currentLuminance = null;
+                currentBackground = null;
+                currentOverlay = 0;
+                constructor() {
+                    this.loadSettings(),
+                    this.canvas = document.createElement('canvas'),
+                    this.canvas.width = 50,
+                    this.canvas.height = 50,
+                    this.ctx = this.canvas.getContext('2d', {
+                        willReadFrequently: !0
+                    })
+                }
+                loadSettings() {
+                    try {
+                        const e = localStorage.getItem('iswp_brightness_mode');
+                        'manual' !== e && 'auto' !== e || (this.mode = e);
+                        const t = localStorage.getItem('iswp_brightness_manual');
+                        null !== t && (this.manualLevel = parseFloat(t));
+                        const a = localStorage.getItem('iswp_brightness_threshold');
+                        null !== a && (this.autoThreshold = parseInt(a, 10));
+                        const n = localStorage.getItem('iswp_brightness_max');
+                        null !== n && (this.maxOverlayOpacity = parseFloat(n))
+                    } catch (e) {}
+                }
+                saveSettings() {
+                    try {
+                        localStorage.setItem('iswp_brightness_mode', this.mode),
+                        localStorage.setItem('iswp_brightness_manual', String(this.manualLevel)),
+                        localStorage.setItem('iswp_brightness_threshold', String(this.autoThreshold)),
+                        localStorage.setItem('iswp_brightness_max', String(this.maxOverlayOpacity))
+                    } catch (e) {}
+                }
+                analyzeError = null;
+                async analyzeBrightness(e) {
+                    if (this.cache.has(e))
+                        return this.cache.get(e);
+                    const o = e.replace('qianyedoufu.dpdns.org', 'pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev');
+                    try {
+                        const t = new Image;
+                        t.crossOrigin = 'anonymous';
+                        await new Promise((a, n) => {
+                            t.onload = a,
+                            t.onerror = n,
+                            t.src = o,
+                            setTimeout(() => n(new Error('timeout')), 8e3)
+                        }
+                        ),
+                        this.ctx.clearRect(0, 0, 50, 50),
+                        this.ctx.drawImage(t, 0, 0, 50, 50);
+                        const a = this.ctx.getImageData(0, 0, 50, 50).data;
+                        let n = 0;
+                        const s = a.length / 4;
+                        for (let e = 0; e < a.length; e += 4) {
+                            const t = a[e]
+                              , i = a[e + 1]
+                              , o = a[e + 2];
+                            n += .299 * t + .587 * i + .114 * o
+                        }
+                        const i = n / s;
+                        return this.cache.set(e, i),
+                        this.analyzeError = null,
+                        i
+                    } catch (t) {
+                        return this.analyzeError = t.message || String(t),
+                        console.warn('背景亮度分析失败:', t),
+                        128
+                    }
+                }
+                async applyToBackground(e) {
+                    this.currentBackground = e;
+                    let t = 0;
+                    if ('manual' === this.mode)
+                        t = this.manualLevel;
+                    else if (e) {
+                        const a = await this.analyzeBrightness(e);
+                        this.currentLuminance = a,
+                        a > this.autoThreshold && (t = Math.min((a - this.autoThreshold) / (255 - this.autoThreshold) * this.maxOverlayOpacity, this.maxOverlayOpacity))
+                    }
+                    const n = t.toFixed(3)
+                      , s = t > 0 ? `inset 0 0 0 9999px rgba(0, 0, 0, ${n}), 0 30px 80px rgba(0,0,0,0.55)` : '0 30px 80px rgba(0,0,0,0.55)'
+                      , i = t > 0 ? `inset 0 0 0 9999px rgba(0, 0, 0, ${n})` : '';
+                    this.currentOverlay = t,
+                    $('#view-novel').css('box-shadow', s),
+                    $('#content-area').css('box-shadow', i),
+                    $('#view-novel').hasClass('bg-tall-mode') && $('#bg-image').css('filter', t > 0 ? `brightness(${(1-t).toFixed(3)})` : 'none'),
+                    this.updateUI()
+                }
+                setMode(e) {
+                    this.mode = e,
+                    this.saveSettings(),
+                    this.currentBackground ? this.applyToBackground(this.currentBackground) : this.updateUI()
+                }
+                setManualLevel(e) {
+                    this.manualLevel = Math.max(0, Math.min(1, e)),
+                    this.saveSettings(),
+                    this.updateUI()
+                }
+                setAutoThreshold(e) {
+                    this.autoThreshold = Math.max(0, Math.min(255, e)),
+                    this.saveSettings(),
+                    this.updateUI()
+                }
+                updateUI() {
+                    const e = this.mode;
+                    $('.brightness-mode-btn').removeClass('active'),
+                    $(`.brightness-mode-btn[data-mode="${e}"]`).addClass('active'),
+                    'manual' === e ? ($('#brightness-manual-section').show(),
+                    $('#brightness-auto-section').hide(),
+                    $('#brightness-manual-slider').val(Math.round(100 * this.manualLevel)),
+                    $('#brightness-manual-value').text(Math.round(100 * this.manualLevel) + '%')) : ($('#brightness-manual-section').hide(),
+                    $('#brightness-auto-section').show(),
+                    $('#brightness-threshold-slider').val(this.autoThreshold),
+                    $('#brightness-threshold-value').text(this.autoThreshold),
+                    $('#brightness-luminance-value').text(null !== this.currentLuminance ? Math.round(this.currentLuminance) : '--'),
+                    this.analyzeError ? $('#brightness-luminance-error').text('⚠ ' + this.analyzeError).show() : $('#brightness-luminance-error').hide())
+                }
+            }
             class l {
                 currentAnimation = null;
                 isAnimating = !1;
@@ -48,7 +241,7 @@
                     // 同时应用到对话框内容，确保立即生效
                     $('#dialogue-content').css('font-family', e);
                 }
-    
+
                 // 新增：设置字体
                 setFontFamily(e) {
                     this.applyFontFamily(e);
@@ -57,7 +250,7 @@
                 // 新增：获取当前字体
                 getCurrentFont() {
                     return localStorage.getItem('selectedFont') || "'Noto Sans SC', sans-serif";
-                }   
+                }
                 setAnimationSpeed(e) {
                     this.animationSpeed = Math.max(5, Math.min(500, e)),
                     localStorage.setItem('textAnimationSpeed', this.animationSpeed.toString())
@@ -489,9 +682,21 @@
                 MAX_DIALOGUE_HISTORY = 100;
                 currentBackground = null;
                 nextBackground = null;
+                backgroundIsTall = !1;
+                backgroundPanPercent = 50;
+                backgroundImageWidth = null;
+                backgroundImageHeight = null;
+                dialogueHideMode = 'none';
+                dialogueToggleShown = !1;
                 currentCG = null;
                 displayedCG = null;
                 currentBGM = null;
+                cgFullscreenScale = 1;
+                cgFullscreenOverlay = null;
+                cgFullscreenImage = null;
+                cgZoomInBtn = null;
+                cgZoomOutBtn = null;
+                cgFullscreenExitBtn = null;
                 lastMemoirIndexRecorded = -1;
                 constructor(e, t) {
                     this.dataManager = e,
@@ -636,7 +841,7 @@
                         console.warn('⚠️ BGM名称为空，跳过播放')
                 }
                 convertBGMNameToUrl(e) {
-                    return `https://pub-37188cbfafe34cf8a0ea7ca04480b329.r2.dev/${e}.mp3`
+                    return `https://pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev/${encodeURIComponent(e)}`
                 }
                 async handleBackground(e) {
                     console.log('🖼️ 切换背景:', e);
@@ -644,18 +849,38 @@
                     console.log('🔗 背景URL:', t);
                     const a = $('#content-area')
                       , n = $('#background-overlay');
-                    if (!this.currentBackground)
-                        return console.log('🎬 设置初始背景'),
+                    const s = await this.getImageDimensions(t).catch(() => null);
+                    s && (this.backgroundImageWidth = s.width,
+                    this.backgroundImageHeight = s.height);
+                    if (s && s.width / s.height < 16 / 9) {
+                        this.backgroundIsTall = !0,
+                        this.backgroundPanPercent = 50
+                    } else
+                        this.backgroundIsTall = !1;
+                    const i = () => {
+                        this.backgroundIsTall ? (this.enableBackgroundPanning(),
+                        $('#bg-image').attr('src', t)) : this.disableBackgroundPanning()
+                    }
+                    ;
+                    if (!this.currentBackground) {
+                        console.log('🎬 设置初始背景');
+                        this.onSceneSwitch(),
+                        await window.brightnessManager?.applyToBackground(t);
                         a.css({
                             'background-image': `url(${t})`,
                             'background-size': 'cover',
-                            'background-position': 'center',
-                            'background-repeat': 'no-repeat'
+                            'background-position': 'center center',
+                            'background-repeat': 'no-repeat',
+                            'background-color': 'var(--stage-fallback-bg, #101828)'
                         }),
+                        i(),
                         this.currentBackground = t,
-                        void console.log('✅ 初始背景已设置');
+                        console.log('✅ 初始背景已设置');
+                        return
+                    }
                     if (this.currentBackground !== t) {
                         console.log('🎭 开始背景淡入淡出切换');
+                        this.onSceneSwitch();
                         try {
                             n.css('opacity', '0'),
                             await this.sleep(50),
@@ -664,9 +889,13 @@
                             a.css({
                                 'background-image': `url(${t})`,
                                 'background-size': 'cover',
-                                'background-position': 'center',
-                                'background-repeat': 'no-repeat'
+                                'background-position': 'center center',
+                                'background-repeat': 'no-repeat',
+                                'background-color': 'var(--stage-fallback-bg, #101828)'
                             }),
+                            i(),
+                            await window.brightnessManager?.applyToBackground(t),
+                            this.syncBrightnessOverlay(),
                             await this.sleep(50),
                             n.css('opacity', '0'),
                             await this.sleep(500),
@@ -674,12 +903,16 @@
                             console.log('✅ 背景切换完成')
                         } catch (e) {
                             console.error('❌ 背景切换失败:', e),
-                            a.css({
-                                'background-image': `url(${t})`,
-                                'background-size': 'cover',
-                                'background-position': 'center',
-                                'background-repeat': 'no-repeat'
-                            }),
+                           a.css({
+                               'background-image': `url(${t})`,
+                               'background-size': 'cover',
+                               'background-position': 'center center',
+                               'background-repeat': 'no-repeat',
+                               'background-color': 'var(--stage-fallback-bg, #101828)'
+                           }),
+                            i(),
+                            window.brightnessManager?.applyToBackground(t),
+                            this.syncBrightnessOverlay(),
                             n.css('opacity', '0'),
                             this.currentBackground = t
                         }
@@ -697,6 +930,108 @@
                 }
                 sleep(e) {
                     return new Promise(t => setTimeout(t, e))
+                }
+                async getImageDimensions(e) {
+                    return new Promise((t, a) => {
+                        const n = new Image;
+                        n.onload = () => t({ width: n.naturalWidth, height: n.naturalHeight }),
+                        n.onerror = () => a(new Error('Failed to load')),
+                        n.src = e,
+                        setTimeout(() => { n.complete || a(new Error('timeout')) }, 5e3)
+                    }
+                    )
+                }
+                panBackground(e) {
+                    if (!this.backgroundIsTall) return;
+                    this.panBackgroundTo(this.backgroundPanPercent + e)
+                }
+                panBackgroundTo(e) {
+                    if (!this.backgroundIsTall) return;
+                    this.backgroundPanPercent = Math.max(0, Math.min(100, e)),
+                    this.updateBackgroundPanPosition()
+                }
+                resetBackgroundPan() {
+                    this.backgroundPanPercent = 50,
+                    this.updateBackgroundPanPosition()
+                }
+                updateBackgroundPanPosition() {
+                    const e = $('#view-novel')
+                      , t = $('#bg-image')[0];
+                    if (!this.backgroundIsTall || !t) return;
+                    const a = e.width()
+                      , n = e.height()
+                      , s = this.backgroundImageWidth && this.backgroundImageHeight
+                            ? a / (this.backgroundImageWidth / this.backgroundImageHeight)
+                            : a;
+                    const i = Math.max(0, s - n);
+                    if (i <= 0) return;
+                    const r = -(i * (this.backgroundPanPercent / 100));
+                    t.style.transition = 'transform .3s ease',
+                    t.style.transform = `translateY(${r}px)`
+                }
+                enableBackgroundPanning() {
+                    $('#bg-scroll-controls').css('display', 'flex'),
+                    $('#view-novel').css('background-image', 'none').addClass('bg-tall-mode'),
+                    $('#bg-image').css('display', 'block'),
+                    this.updateBackgroundPanPosition(),
+                    this.syncBrightnessOverlay()
+                }
+                disableBackgroundPanning() {
+                    $('#bg-scroll-controls').css('display', 'none'),
+                    $('#view-novel').css('background-image', 'inherit').removeClass('bg-tall-mode'),
+                    $('#bg-image').css('display', 'none').css('filter', 'none')
+                }
+                syncBrightnessOverlay() {
+                    if (!this.backgroundIsTall) return;
+                    const e = window.brightnessManager?.currentOverlay || 0;
+                    $('#bg-image').css('filter', e > 0 ? `brightness(${(1-e).toFixed(3)})` : 'none')
+                }
+                setDialogueHideMode(e) {
+                    this.dialogueHideMode = e,
+                    'toggle' === e && (this.dialogueToggleShown = !1),
+                    this.applyDialogueHideMode()
+                }
+                applyDialogueHideMode() {
+                    const e = $('.dialogue-box');
+                    switch (this.dialogueHideMode) {
+                    case 'always':
+                        e.css({
+                            opacity: '0',
+                            'pointer-events': 'none',
+                            transition: 'opacity .25s ease'
+                        });
+                        break;
+                    case 'toggle':
+                        this.dialogueToggleShown ? e.css({
+                            opacity: '1',
+                            'pointer-events': 'auto',
+                            transition: 'opacity .25s ease'
+                        }) : e.css({
+                            opacity: '0',
+                            'pointer-events': 'auto',
+                            transition: 'opacity .25s ease'
+                        });
+                        break;
+                    default:
+                        e.css({
+                            opacity: '1',
+                            'pointer-events': 'auto',
+                            transition: 'opacity .25s ease'
+                        })
+                    }
+                }
+                showDialogueToggle() {
+                    this.textAnimationManager.isPlaying() && this.textAnimationManager.skipAnimation(),
+                    this.dialogueToggleShown = !0,
+                    this.applyDialogueHideMode(),
+                    console.log('💬 切换模式：显示对话框')
+                }
+                onSceneSwitch() {
+                    if ('toggle' === this.dialogueHideMode) {
+                        this.dialogueToggleShown = !1,
+                        this.applyDialogueHideMode(),
+                        console.log('🎬 场景切换，隐藏对话框（切换模式）')
+                    }
                 }
                 handleCharacterDialogue(e) {
                     if (e.length < 3)
@@ -740,9 +1075,9 @@
                 }
                 async displayCurrentDialogue() {
                     if (this.currentDialogueIndex < 0 || this.currentDialogueIndex >= this.dialogueHistory.length)
-                        return;
+                        return console.log('❌ displayCurrentDialogue: 索引无效', this.currentDialogueIndex, this.dialogueHistory.length);
                     const e = this.dialogueHistory[this.currentDialogueIndex];
-                    console.log('🎬 显示对话:', e),
+                    console.log('🎬 显示对话 #', this.currentDialogueIndex, ':', e),
                     e.backgroundUrl && e.backgroundUrl !== this.currentBackground && (console.log('🖼️ 推进到背景切换点，开始切换背景:', e.backgroundUrl),
                     console.log('🧹 推进到背景切换，清理所有立绘'),
                     await this.stageManager.clearStage(),
@@ -770,8 +1105,11 @@
                         t += `\n        <div class="dialogue-choice-item" data-choice="${n}">\n          <div class="dialogue-choice-btn">\n            <span class="choice-text">${e}</span>\n            <button class="choice-quick-send-btn" data-choice="${n}" title="快速发送此选择">\n              <i class="fas fa-paper-plane"></i>\n            </button>\n          </div>\n        </div>\n      `
                     }
                     ),
-                    t += '</div>',
+                    t += '</div>';
+                    const a = this.isChoiceAwaitingInput();
                     $('#dialogue-content').html(t),
+                    $('.choice-quick-send-btn').prop('disabled', !a).toggleClass('disabled', !a);
+                    a ? (
                     $('.choice-text').off('click').on('click', t => {
                         t.stopPropagation();
                         const a = $(t.currentTarget).closest('.dialogue-choice-item')
@@ -795,7 +1133,11 @@
                         this.handleChoiceSelection(a - 1, n)
                     }
                     ),
-                    this.showChoiceInput()
+                    this.showChoiceInput()) : (
+                    $('.choice-text').off('click'),
+                    $('.choice-quick-send-btn').off('click'),
+                    $('.dialogue-choice-btn').addClass('history-choice'),
+                    this.hideChoiceInput())
                 }
                 executeCharacterAction(e, t) {
                     console.log('🎭 执行角色动作:', {
@@ -825,10 +1167,15 @@
                     !0)
                 }
                 async navigateNext() {
+                    console.log('🔍 navigateNext 检查: currentDialogueIndex=', this.currentDialogueIndex, 'dialogueHistory.length=', this.dialogueHistory.length);
+                    if ('toggle' === this.dialogueHideMode && !this.dialogueToggleShown)
+                        return this.showDialogueToggle(),
+                        !0;
                     if (this.textAnimationManager.isPlaying())
                         return this.textAnimationManager.skipAnimation(),
                         !0;
                     const e = this.dialogueHistory[this.currentDialogueIndex];
+                    console.log('🔍 当前对话:', e);
                     return e && 'choice' === e.type ? (console.log('🚫 当前是选择界面，禁止导航到下一条对话'),
                     !1) : this.currentDialogueIndex < this.dialogueHistory.length - 1 && (this.currentDialogueIndex++,
                     await this.displayCurrentDialogue(),
@@ -960,6 +1307,9 @@
                 }
                 handleHideCG() {
                     this.currentCG = null,
+                    this.closeCGFullscreen(),
+                    $('#cg-image').attr('src', ''),
+                    $('#cg-layer').removeClass('active'),
                     console.log('🧹 记录隐藏CG')
                 }
                 showCG(e) {
@@ -968,85 +1318,129 @@
                     a.attr('src') !== e && a.attr('src', e),
                     t.addClass('active'),
                     this.displayedCG = e,
-                    this.addCGHoverPreview(a, e),
+                    this.attachCGInteractions(a),
                     console.log('🖼️ 显示CG:', e)
                 }
-                addCGHoverPreview(e, t) {
+                attachCGInteractions(e) {
+                    const t = $('#cg-close-btn');
                     e.off('click.cgPreview'),
-                    console.log('🔧 为CG图片添加点击预览功能:', t, e.length),
+                    t.off('click.cgClose')
+                     .on('click.cgClose', a => {
+                        a.preventDefault(),
+                        a.stopPropagation(),
+                        this.hideCG()
+                    })
+                     .attr('tabindex', 0)
+                     .attr('role', 'button')
+                     .attr('aria-label', '关闭CG');
                     e.on('click.cgPreview', e => {
                         e.preventDefault(),
                         e.stopPropagation(),
-                        console.log('🖱️ 点击CG显示预览:', t),
-                        this.showCGPreview(t)
-                    }
-                    ),
-                    e.on('mouseenter', () => {
-                        console.log('🖱️ 鼠标进入CG区域')
-                    }
-                    )
+                        this.openCGFullscreen()
+                    })
+                     .attr('tabindex', 0)
+                     .attr('role', 'button')
+                     .attr('aria-label', '全屏查看CG');
                 }
-                async showCGPreview(e) {
-                    console.log('🖼️ 准备显示CG预览弹窗:', e);
-                    try {
-                        console.log('🚀 调用SillyTavern.callGenericPopup');
-                        const t = `<img src="${e}" style="max-width: 100%; height: auto;" alt="CG预览" />`
-                          , a = await SillyTavern.callGenericPopup(t, SillyTavern.POPUP_TYPE.DISPLAY, '🖼️ CG预览', {
-                            large: !0,
-                            wide: !0,
-                            okButton: !1,
-                            cancelButton: !1
-                        });
-                        return console.log('✅ CG预览弹窗显示成功:', a),
-                        setTimeout( () => {
-                            this.adjustPopupForImage()
+                ensureCGFullscreenOverlay() {
+                    if (this.cgFullscreenOverlay)
+                        return this.cgFullscreenOverlay;
+                    const e = $(`
+                        <div class="cg-fullscreen-overlay" aria-modal="true" role="dialog">
+                            <div class="cg-fullscreen-controls">
+                                <button class="cg-fullscreen-btn" data-action="zoom-in" title="放大"><i class="fas fa-search-plus"></i></button>
+                                <button class="cg-fullscreen-btn" data-action="zoom-out" title="缩小"><i class="fas fa-search-minus"></i></button>
+                                <button class="cg-fullscreen-btn" data-action="exit" title="退出全屏"><i class="fas fa-compress"></i></button>
+                            </div>
+                            <img class="cg-fullscreen-image" alt="CG全屏" />
+                        </div>
+                    `);
+                    $('body').append(e);
+                    this.cgFullscreenOverlay = e;
+                    this.cgFullscreenImage = e.find('.cg-fullscreen-image');
+                    const t = e.find('[data-action="zoom-in"]')
+                      , a = e.find('[data-action="zoom-out"]')
+                      , n = e.find('[data-action="exit"]');
+                    this.cgZoomInBtn = t,
+                    this.cgZoomOutBtn = a,
+                    this.cgFullscreenExitBtn = n,
+                    t.on('click', () => this.zoomFullscreenCG(0.15)),
+                    a.on('click', () => this.zoomFullscreenCG(-0.15)),
+                    n.on('click', () => this.closeCGFullscreen()),
+                    e.on('click', e => {
+                        e.target === e.currentTarget && this.closeCGFullscreen()
+                    }),
+                    e.on('wheel', e => {
+                        if (!this.cgFullscreenOverlay?.hasClass('active'))
+                            return;
+                        e.preventDefault();
+                        const t = e.originalEvent.deltaY;
+                        this.zoomFullscreenCG(t < 0 ? 0.1 : -0.1)
+                    }),
+                    $(document).on('keydown.cgFullscreen', e => {
+                        if (!this.cgFullscreenOverlay?.hasClass('active'))
+                            return;
+                        switch (e.key) {
+                        case 'ArrowUp':
+                            e.preventDefault();
+                            this.zoomFullscreenCG(0.1);
+                            return;
+                        case 'ArrowDown':
+                            e.preventDefault();
+                            this.zoomFullscreenCG(-0.1);
+                            return;
+                        case 'Escape':
+                            e.preventDefault(),
+                            this.closeCGFullscreen();
+                            break;
+                        case '+':
+                        case '=':
+                            e.preventDefault(),
+                            this.zoomFullscreenCG(0.15);
+                            break;
+                        case '-':
+                        case '_':
+                            e.preventDefault(),
+                            this.zoomFullscreenCG(-0.15)
                         }
-                        , 100),
-                        a
-                    } catch (t) {
-                        return console.error('❌ 显示CG预览失败:', t),
-                        o().info(`CG预览：${e}`),
-                        null
-                    }
+                    });
+                    return e
                 }
-                adjustPopupForImage() {
-                    try {
-                        const e = $('.popup');
-                        if (e.length > 0) {
-                            console.log('🔧 调整弹窗容器样式'),
-                            e.css({
-                                'max-width': '95vw',
-                                'max-height': '95vh',
-                                width: 'auto',
-                                height: 'auto',
-                                'aspect-ratio': 'unset'
-                            });
-                            const t = e.find('.popup-content');
-                            t.length > 0 && t.css({
-                                width: 'auto',
-                                height: 'auto',
-                                'max-width': '100%',
-                                'max-height': '100%',
-                                'aspect-ratio': 'unset',
-                                display: 'flex',
-                                'align-items': 'center',
-                                'justify-content': 'center'
-                            });
-                            const a = e.find('img');
-                            a.length > 0 && a.css({
-                                'max-width': '100%',
-                                'max-height': '85vh',
-                                width: 'auto',
-                                height: 'auto',
-                                'object-fit': 'contain'
-                            })
-                        }
-                    } catch (e) {
-                        console.warn('⚠️ 调整弹窗样式失败:', e)
-                    }
+                openCGFullscreen() {
+                    if (!this.displayedCG)
+                        return;
+                    const e = this.ensureCGFullscreenOverlay();
+                    this.cgFullscreenImage?.attr('src', this.displayedCG);
+                    this.cgFullscreenScale = 1,
+                    this.cgFullscreenImage?.css({
+                        transform: `scale(${this.cgFullscreenScale})`,
+                        'max-width': '90vw',
+                        'max-height': '90vh'
+                    });
+                    e.addClass('active'),
+                    $('body').addClass('cg-fullscreen-open')
+                }
+                zoomFullscreenCG(e) {
+                    this.cgFullscreenScale = Math.max(0.4, Math.min(3, this.cgFullscreenScale + e)),
+                    this.cgFullscreenImage?.css({
+                        transform: `scale(${this.cgFullscreenScale})`,
+                        'max-width': '90vw',
+                        'max-height': '90vh'
+                    })
+                }
+                closeCGFullscreen() {
+                    this.cgFullscreenOverlay?.removeClass('active'),
+                    this.cgFullscreenScale = 1,
+                    this.cgFullscreenImage?.css({
+                        transform: 'scale(1)',
+                        'max-width': '',
+                        'max-height': ''
+                    }),
+                    $('body').removeClass('cg-fullscreen-open')
                 }
                 hideCG() {
                     $('#cg-layer').removeClass('active'),
+                    this.closeCGFullscreen(),
                     this.displayedCG = null,
                     console.log('🧹 隐藏CG')
                 }
@@ -1055,6 +1449,27 @@
                 dataManager;
                 uiController;
                 llmrpParser;
+                musicBaseUrl = 'https://pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev/';
+                musicPlaylists = [{
+                    name: '测试',
+                    tracks: ['Hillsong Young & Free - Wake (Live).mp3', 'Avicii - The Nights.mp3', 'Em Beihold - Numb Little Bug.mp3', 'Avicii - Waiting For Love.mp3']
+                }, {
+                    name: '别当欧尼酱了op/ed',
+                    tracks: ['高野麻里佳,石原夏織,金元寿子 - ひめごとクライシスターズ.mp3', 'えなこ,P丸様。 - アイデン貞貞メルトダウン.mp3']
+                }];
+                musicModeOrder = ['sequence', 'loop', 'random'];
+                musicModeLabels = {
+                    sequence: '顺序播放',
+                    loop: '循环播放',
+                    random: '随机播放'
+                };
+                audioElement = null;
+                musicBoxEnabled = !0;
+                activePlaylistIndex = 0;
+                currentTrackIndex = 0;
+                playMode = 'sequence';
+                isMusicPanelOpen = !1;
+                isSeekingMusic = !1;
                 constructor(e, t) {
                     this.dataManager = e,
                     this.uiController = t
@@ -1069,6 +1484,8 @@
                     this.initializeBreathingEffect(),
                     this.initializeKeyboardShortcuts(),
                     this.initializeFullscreen(),
+                    this.initializeMusicPlayer(),
+                    this.initializeReplay(),
                     console.log('事件处理器初始化完成')
                 }
                 initializeKeyboardShortcuts() {
@@ -1085,22 +1502,104 @@
                     console.log('🫁 初始化呼吸效果: ' + (e ? '开启' : '关闭'))
                 }
                 setupNavigationEvents() {
+                    // 全屏按钮事件
+                    $('#fullscreen-btn').off('.fullscreen').on('click.fullscreen', e => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        this.toggleFullscreen();
+                    }
+                    ),
+                    $(document).off('fullscreenchange.fullscreenBtn').on('fullscreenchange.fullscreenBtn', () => {
+                        const e = Boolean(document.fullscreenElement);
+                        $('#fullscreen-btn').attr('aria-pressed', e);
+                        this.updateFullscreenButtonState(e);
+                    }
+                    ),
+                    this.updateFullscreenButtonState(Boolean(document.fullscreenElement));
+
                     // 只保留设置按钮的导航
                     $('#settings-btn').off('click.settings').on('click.settings', e => {
                         e.stopPropagation();
-                        const t = $('#settings-menu')
-                          , a = $('#app-container');
+                        const t = $('#settings-menu');
                         t.toggleClass('active'),
-                        t.hasClass('active') ? (a.addClass('modal-active'),
-                        this.initBreathingToggleState(),
+                        t.hasClass('active') && (this.initBreathingToggleState(),
                         this.initTextSettingsState(),
-                        this.initBGMSettingsState(),
+                        this.initMusicBoxSettingsState(),
                         this.initKeyboardShortcutsState(),
                         this.initFullscreenState(),
-                        console.log('🎨 激活背景模糊效果')) : (a.removeClass('modal-active'),
-                        console.log('🎨 取消背景模糊效果'))
+                        this.initReplayToggleState(),
+                        console.log('🎨 激活设置菜单')),
+                        this.syncModalState()
+                    }
+                    ),
+                    $('#music-btn').off('click.musicPanel').on('click.musicPanel', e => {
+                        e.stopPropagation(),
+                        this.musicBoxEnabled && (this.isMusicPanelOpen = !this.isMusicPanelOpen,
+                        $('#music-player-panel').toggleClass('active', this.isMusicPanelOpen),
+                        $('#music-btn').toggleClass('active', this.isMusicPanelOpen),
+                        this.syncModalState(),
+                        this.renderMusicPlayer())
                     }
                     );
+                    $('#replay-btn').off('click.replay').on('click.replay', e => {
+                        e.stopPropagation(),
+                        this.toggleReplayPanel()
+                    }),
+                    $('#replay-panel-close').off('click.replay').on('click.replay', e => {
+                        e.stopPropagation(),
+                        this.closeReplayPanel()
+                    }),
+                    $('#replay-panel-share').off('click.replay').on('click.replay', e => {
+                        e.stopPropagation(),
+                        this.enterSelectionMode()
+                    }),
+                    $('#replay-confirm-btn').off('click.replay').on('click.replay', async e => {
+                        e.stopPropagation();
+                        const t = this._getSelectedEntries();
+                        if (0 === t.length)
+                            o().warning('请至少选择一条对话进行分享');
+                        else {
+                            this.exitSelectionMode();
+                            try {
+                                await this._generateDialogueOnlyImage(t)
+                            } catch (e) {
+                                console.error('生成分享图片失败:', e),
+                                o().error('分享图片生成失败，请重试')
+                            }
+                        }
+                    }),
+                    $('#replay-scene-confirm-btn').off('click.replay').on('click.replay', async e => {
+                        e.stopPropagation();
+                        const t = this._getSelectedEntries();
+                        if (0 === t.length)
+                            o().warning('请至少选择一条对话进行附图导出');
+                        else {
+                            this.exitSelectionMode();
+                            try {
+                                await this._generateSceneWithDialogueImage(t)
+                            } catch (e) {
+                                console.error('生成附图导出失败:', e),
+                                o().error('附图导出失败，请重试')
+                            }
+                        }
+                    }),
+                    $('#replay-select-all-btn').off('click.replay').on('click.replay', e => {
+                        e.stopPropagation();
+                        const t = this.uiController?._currentMemoir || [];
+                        if (0 === t.length)
+                            return;
+                        const a = this._replaySelectedIndices.size === t.length;
+                        this._replaySelectedIndices = a ? new Set : new Set(t.map((e, t) => t));
+                        t.forEach((e, t) => {
+                            $(`.replay-entry[data-replay-index="${t}"]`).toggleClass('selected', !a)
+                        }
+                        )
+                    }),
+                    $('#replay-cancel-btn').off('click.replay').on('click.replay', e => {
+                        e.stopPropagation(),
+                        this.exitSelectionMode()
+                    })
+                    ;
                 }
                 setupDialogueEvents() {
                     console.log('🔧 设置对话事件...');
@@ -1131,11 +1630,15 @@
                     $('.theme-btn').off('click.settings'),
                     $('#breathing-toggle').off('change.settings'),
                     $('#text-animation-type, #text-speed-slider, #font-size-slider').off('change.settings input.settings'),
-                    $('#bgm-toggle').off('change.settings'),
+                    $('#musicbox-toggle').off('change.settings'),
                     $('#keyboard-shortcuts-toggle').off('change.settings'),
                     $('#fullscreen-toggle').off('change.settings'),
+                    $('#replay-toggle').off('change.settings'),
                     $('#reset-settings-btn').off('click.settings'),
-                    $(document).off('click.settings'),
+                    $('#music-play-btn, #music-next-btn, #music-mode-btn').off('click.musicPlayer'),
+                    $('#music-progress, #music-volume').off('input.musicPlayer change.musicPlayer'),
+                    $(document).off('click.settings click.musicPlayer click.replay click.brightness'),
+                    $('.background-color-btn').off('click.settings'),
 
                     $('.theme-btn').on('click.settings', e => {
                         const t = $(e.currentTarget)
@@ -1143,6 +1646,14 @@
                         a && ($('.theme-btn').removeClass('active'),
                         t.addClass('active'),
                         this.applyTheme(a))
+                    }
+                    ),
+                    $('.background-color-btn').on('click.settings', e => {
+                        const t = $(e.currentTarget)
+                          , a = t.data('bg-key');
+                        a && (this.applyBackgroundColorChoice(a),
+                        $('.background-color-btn').removeClass('active'),
+                        t.addClass('active'))
                     }
                     ),
                     $('#breathing-toggle').on('change.settings', e => {
@@ -1174,10 +1685,33 @@
                         a && a.setFontSize(t)
                     }
                     ),
-                    $('#bgm-toggle').on('change.settings', async e => {
+                    $('#musicbox-toggle').on('change.settings', async e => {
                         const t = $(e.currentTarget).is(':checked');
-                        await this.setBGMEnabled(t),
-                        console.log(`🎵 BGM播放器${t ? '开启' : '关闭'}完成`)
+                        await this.setMusicBoxEnabled(t),
+                        console.log(`🎵 音乐盒${t ? '开启' : '关闭'}完成`)
+                    }
+                    ),
+                    $('#music-play-btn').on('click.musicPlayer', e => {
+                        e.stopPropagation(),
+                        this.toggleMusicPlayback()
+                    }
+                    ),
+                    $('#music-next-btn').on('click.musicPlayer', e => {
+                        e.stopPropagation(),
+                        this.playNextTrack(!0)
+                    }
+                    ),
+                    $('#music-mode-btn').on('click.musicPlayer', e => {
+                        e.stopPropagation(),
+                        this.cyclePlayMode()
+                    }
+                    ),
+                    $('#music-progress').on('input.musicPlayer change.musicPlayer', e => {
+                        this.seekMusic(parseFloat($(e.currentTarget).val() || 0))
+                    }
+                    ),
+                    $('#music-volume').on('input.musicPlayer change.musicPlayer', e => {
+                        this.setMusicVolume(parseFloat($(e.currentTarget).val() || 1))
                     }
                     ),
                     $('#keyboard-shortcuts-toggle').on('change.settings', e => {
@@ -1192,6 +1726,12 @@
                         console.log('🖥️ 双击全屏已' + (t ? '开启' : '关闭'))
                     }
                     ),
+                    $('#replay-toggle').on('change.settings', e => {
+                        const t = $(e.currentTarget).is(':checked');
+                        this.setReplayEnabled(t),
+                        console.log('📖 记忆回放已' + (t ? '开启' : '关闭'))
+                    }
+                    ),
                     $('#reset-settings-btn').on('click.settings', e => {
                         e.stopPropagation();
                         confirm('确定要恢复所有设置为默认值吗？') && (this.resetToDefaultSettings(),
@@ -1199,13 +1739,56 @@
                     }
                     ),
                     $(document).on('click.settings', e => {
-                        if (!$(e.target).closest('#settings-btn, #settings-menu').length) {
-                            const e = $('#settings-menu')
-                              , a = $('#app-container');
-                            e.hasClass('active') && (e.removeClass('active'),
-                            a.removeClass('modal-active'),
-                            console.log('🎨 关闭设置菜单，取消背景模糊'))
-                        }
+                        $(e.target).closest('#settings-btn, #settings-menu').length || ($('#settings-menu').removeClass('active'),
+                        this.syncModalState())
+                    }
+                    ),
+                    $(document).on('click.musicPlayer', e => {
+                        $(e.target).closest('#music-btn, #music-player-panel').length || (this.isMusicPanelOpen = !1,
+                        $('#music-player-panel').removeClass('active'),
+                        $('#music-btn').removeClass('active'),
+                        this.syncModalState())
+                    }
+                    ),
+                    $(document).on('click.musicPlayer', '#music-player-panel .music-playlist-btn', e => {
+                        e.stopPropagation();
+                        const t = Number($(e.currentTarget).data('playlist-index'));
+                        this.selectMusicPlaylist(t)
+                    }
+                    ),
+                    $(document).on('click.musicPlayer', '#music-player-panel .music-track-item', e => {
+                        e.stopPropagation();
+                        const t = Number($(e.currentTarget).data('track-index'));
+                        this.selectMusicTrack(t, !0)
+                    }
+                    ),
+                    $(document).on('click.replay', e => {
+                        $(e.target).closest('#replay-btn, #replay-panel').length || this.closeReplayPanel()
+                    }
+                    ),
+                    $(document).on('click.brightness', e => {
+                        $(e.target).closest('#brightness-btn, #brightness-popover').length || ($('#brightness-popover').removeClass('active'),
+                        this.syncModalState())
+                    }
+                    ),
+                    $('#brightness-popover .brightness-mode-btn').off('click.brightnessMode').on('click.brightnessMode', e => {
+                        e.stopPropagation();
+                        const t = $(e.currentTarget).data('mode');
+                        t && window.brightnessManager?.setMode(t)
+                    }
+                    ),
+                    $('#brightness-manual-slider').off('input.brightness change.brightness').on('input.brightness change.brightness', e => {
+                        const t = parseInt($(e.currentTarget).val(), 10) / 100;
+                        window.brightnessManager?.setManualLevel(t);
+                        const a = window.brightnessManager?.currentBackground;
+                        a && window.brightnessManager?.applyToBackground(a)
+                    }
+                    ),
+                    $('#brightness-threshold-slider').off('input.brightness change.brightness').on('input.brightness change.brightness', e => {
+                        const t = parseInt($(e.currentTarget).val(), 10);
+                        window.brightnessManager?.setAutoThreshold(t);
+                        const a = window.brightnessManager?.currentBackground;
+                        a && window.brightnessManager?.applyToBackground(a)
                     }
                     ),
                     $('#font-selector').off('change.settings').on('change.settings', e => {
@@ -1214,7 +1797,7 @@
                         const a = this.llmrpParser?.getTextAnimationManager();
                         a && a.setFontFamily(t);
                     }
-                    )    
+                    )
                 }
                 async handleDialogueNavigation(e) {
                     if (console.log(`📖 对话导航: ${e}`),
@@ -1278,9 +1861,11 @@
                     $('#text-speed-slider').val(n),
                     $('#text-speed-value').text(`${a}ms`),
                     $('#font-size-slider').val(t.fontSize),
-                    $('#font-size-value').text(`${t.fontSize}px`)
-                    $('#font-selector').val(t.fontFamily) // 新增：设置字体选择器当前值
-                }
+                    $('#font-size-value').text(`${t.fontSize}px`),
+                    $('#font-selector').val(t.fontFamily); // 新增：设置字体选择器当前值
+                    const r = backgroundColorManager.getSavedKey();
+                    this.highlightBackgroundChoice(r)
+            }
                 getBreathingEffectSetting() {
                     try {
                         const e = localStorage.getItem('iswp_breathing');
@@ -1311,64 +1896,274 @@
                         a && (a.setAnimationType('typewriter'),
                         a.setAnimationSpeed(50),
                         a.setFontSize(16),
-                        a.setFontFamily("'Noto Sans SC', sans-serif")), // 重置字体
-                        $('#bgm-toggle').prop('checked', !0),
-                        this.setBGMEnabled(!0),
+                        a.setFontFamily("'Noto Sans SC', sans-serif")),
+                        $('#musicbox-toggle').prop('checked', !0),
+                        this.setMusicBoxEnabled(!0),
+                        this.playMode = 'sequence',
+                        this.activePlaylistIndex = 0,
+                        this.currentTrackIndex = 0,
+                        this.saveMusicPlaybackState(),
                         $('#fullscreen-toggle').prop('checked', !1),
                         this.setFullscreenEnabled(!1),
+                        $('#replay-toggle').prop('checked', !1),
+                        this.setReplayEnabled(!1),
+                        this.setMusicVolume(1),
+                        this.applyBackgroundColorChoice(backgroundColorManager.defaultKey),
+                        this.highlightBackgroundChoice(backgroundColorManager.defaultKey),
+                        this.renderMusicPlayer(),
+                        this.loadCurrentTrack(!1),
                         o().success('设置已恢复为默认值')
                     } catch (e) {
                         console.error('恢复默认设置时出错:', e),
                         o().error('恢复默认设置失败')
                     }
                 }
-                initBGMSettingsState() {
-                    const e = this.getBGMEnabledSetting();
-                    $('#bgm-toggle').prop('checked', e),
-                    this.setBGMEnabled(e)
+                initializeMusicPlayer() {
+                    this.audioElement || (this.audioElement = new Audio,
+                    this.audioElement.preload = 'metadata',
+                    this.bindMusicAudioEvents()),
+                    this.musicBoxEnabled = this.getMusicBoxEnabledSetting(),
+                    this.activePlaylistIndex = this.getSavedPlaylistIndex(),
+                    this.currentTrackIndex = this.getSavedTrackIndex(),
+                    this.playMode = this.getSavedPlayMode(),
+                    this.setMusicVolume(this.getSavedMusicVolume(), !1),
+                    this.renderMusicButtonVisibility(),
+                    this.renderMusicPlayer(),
+                    this.loadCurrentTrack(!1)
                 }
-                async setBGMEnabled(e) {
-                    try {
-                        localStorage.setItem('iswp_bgm_enabled', e.toString())
-                    } catch (e) {
-                        console.warn('Could not save BGM enabled setting to localStorage', e)
-                    }
-                    try {
-                        console.log(`🎵 正在${e ? '开启' : '关闭'}BGM播放器...`),
-                        e ? ('undefined' != typeof audioEnable && (await audioEnable({
-                            type: 'bgm',
-                            state: 'true'
-                        }),
-                        console.log('✅ BGM播放器已启用')),
-                        'undefined' != typeof audioPlay && (await audioPlay({
-                            type: 'bgm',
-                            play: 'true'
-                        }),
-                        console.log('✅ BGM播放已开始/恢复'))) : ('undefined' != typeof audioPlay && (await audioPlay({
-                            type: 'bgm',
-                            play: 'false'
-                        }),
-                        console.log('✅ BGM播放已暂停')),
-                        'undefined' != typeof audioEnable && (await audioEnable({
-                            type: 'bgm',
-                            state: 'false'
-                        }),
-                        console.log('✅ BGM播放器已禁用'))),
-                        console.log(`🎵 BGM${e ? '开启' : '关闭'}操作完成`)
-                    } catch (e) {
-                        console.error('❌ 设置BGM开关时出错:', e);
-                        const t = Object.keys(window).filter(e => e.startsWith('audio'));
-                        console.log('可用的音频API:', t),
-                        t.length || console.warn('⚠️ 酒馆助手音频API完全不可用，可能需要先启用音频播放器插件')
-                    }
+                initMusicBoxSettingsState() {
+                    const e = this.getMusicBoxEnabledSetting();
+                    this.musicBoxEnabled = e,
+                    $('#musicbox-toggle').prop('checked', e),
+                    this.renderMusicButtonVisibility()
                 }
-                getBGMEnabledSetting() {
+                async setMusicBoxEnabled(e) {
+                    this.musicBoxEnabled = e;
                     try {
-                        const e = localStorage.getItem('iswp_bgm_enabled');
+                        localStorage.setItem('iswp_music_box_enabled', e.toString())
+                    } catch (e) {
+                        console.warn('Could not save music box setting to localStorage', e)
+                    }
+                    e || (this.pauseMusic(),
+                    this.isMusicPanelOpen = !1,
+                    $('#music-player-panel').removeClass('active'),
+                    $('#music-btn').removeClass('active')),
+                    this.renderMusicButtonVisibility(),
+                    this.syncModalState()
+                }
+                getMusicBoxEnabledSetting() {
+                    try {
+                        const e = localStorage.getItem('iswp_music_box_enabled');
                         if (null !== e)
                             return 'true' === e
                     } catch {}
                     return !0
+                }
+                getSavedPlaylistIndex() {
+                    try {
+                        const e = parseInt(localStorage.getItem('iswp_music_playlist_index') ?? '0', 10);
+                        return Number.isNaN(e) ? 0 : Math.max(0, Math.min(this.musicPlaylists.length - 1, e))
+                    } catch {
+                        return 0
+                    }
+                }
+                getSavedTrackIndex() {
+                    try {
+                        const e = this.musicPlaylists[this.activePlaylistIndex] || this.musicPlaylists[0]
+                          , t = parseInt(localStorage.getItem('iswp_music_track_index') ?? '0', 10)
+                          , a = e?.tracks?.length ?? 1;
+                        return Number.isNaN(t) ? 0 : Math.max(0, Math.min(a - 1, t))
+                    } catch {
+                        return 0
+                    }
+                }
+                getSavedPlayMode() {
+                    try {
+                        const e = localStorage.getItem('iswp_music_play_mode');
+                        return this.musicModeOrder.includes(e) ? e : 'sequence'
+                    } catch {
+                        return 'sequence'
+                    }
+                }
+                getSavedMusicVolume() {
+                    try {
+                        const e = parseFloat(localStorage.getItem('iswp_music_volume') ?? '1');
+                        return Number.isNaN(e) ? 1 : Math.min(1, Math.max(0, e))
+                    } catch {
+                        return 1
+                    }
+                }
+                saveMusicPlaybackState() {
+                    try {
+                        localStorage.setItem('iswp_music_playlist_index', String(this.activePlaylistIndex)),
+                        localStorage.setItem('iswp_music_track_index', String(this.currentTrackIndex)),
+                        localStorage.setItem('iswp_music_play_mode', this.playMode)
+                    } catch (e) {
+                        console.warn('保存音乐播放器状态失败', e)
+                    }
+                }
+                getCurrentPlaylist() {
+                    return this.musicPlaylists[this.activePlaylistIndex] || this.musicPlaylists[0]
+                }
+                getCurrentTrack() {
+                    return this.getCurrentPlaylist()?.tracks?.[this.currentTrackIndex] ?? ''
+                }
+                getCurrentTrackUrl() {
+                    const e = this.getCurrentTrack();
+                    return e ? `${this.musicBaseUrl}${encodeURIComponent(e)}` : ''
+                }
+                syncModalState() {
+                    const e = $('#settings-menu').hasClass('active') || this.isMusicPanelOpen || $('#replay-panel').hasClass('active') || $('#brightness-popover').hasClass('active');
+                    $('#app-container').toggleClass('modal-active', e)
+                }
+                renderMusicButtonVisibility() {
+                    $('#music-btn').toggleClass('is-hidden', !this.musicBoxEnabled)
+                }
+                renderMusicPlayer() {
+                    const e = this.getCurrentPlaylist()
+                      , t = this.getCurrentTrack();
+                    $('#music-playlists').html(this.musicPlaylists.map((e, t) => `<button class="music-playlist-btn ${t === this.activePlaylistIndex ? 'active' : ''}" data-playlist-index="${t}">${e.name}</button>`).join('')),
+                    $('#music-track-list').html((e?.tracks || []).map((e, a) => `<button class="music-track-item ${a === this.currentTrackIndex ? 'active' : ''}" data-track-index="${a}"><span class="music-track-order">${a + 1}</span><span class="music-track-name">${e}</span></button>`).join('')),
+                    $('#music-current-playlist').text(e?.name || '未选择歌单'),
+                    $('#music-current-track').text(t || '未选择音乐'),
+                    $('#music-mode-btn .mode-label').text(this.musicModeLabels[this.playMode] || '顺序播放'),
+                    $('#music-mode-btn').attr('title', this.musicModeLabels[this.playMode] || '顺序播放'),
+                    $('#music-empty-tip').toggleClass('is-hidden', (e?.tracks?.length || 0) > 0),
+                    this.updateMusicPlayButton(),
+                    this.updateMusicProgressUI()
+                }
+                bindMusicAudioEvents() {
+                    this.audioElement && (this.audioElement.addEventListener('loadedmetadata', () => {
+                        this.updateMusicProgressUI()
+                    }),
+                    this.audioElement.addEventListener('timeupdate', () => {
+                        this.isSeekingMusic || this.updateMusicProgressUI()
+                    }),
+                    this.audioElement.addEventListener('play', () => {
+                        this.updateMusicPlayButton()
+                    }),
+                    this.audioElement.addEventListener('pause', () => {
+                        this.updateMusicPlayButton()
+                    }),
+                    this.audioElement.addEventListener('ended', () => {
+                        this.handleMusicEnded()
+                    }),
+                    this.audioElement.addEventListener('volumechange', () => {
+                        $('#music-volume').val(this.audioElement.volume),
+                        this.saveMusicVolume(this.audioElement.volume)
+                    }))
+                }
+                saveMusicVolume(e) {
+                    try {
+                        localStorage.setItem('iswp_music_volume', String(e))
+                    } catch (e) {
+                        console.warn('保存音乐音量失败', e)
+                    }
+                }
+                loadCurrentTrack(e=!1) {
+                    if (!this.audioElement)
+                        return;
+                    const t = this.getCurrentTrackUrl();
+                    t && this.audioElement.src !== t && (this.audioElement.src = t,
+                    this.audioElement.load()),
+                    this.saveMusicPlaybackState(),
+                    this.renderMusicPlayer(),
+                    e && this.playMusic()
+                }
+                async playMusic() {
+                    if (!this.musicBoxEnabled)
+                        return;
+                    this.audioElement?.src || this.loadCurrentTrack(!1);
+                    try {
+                        await this.audioElement?.play()
+                    } catch (e) {
+                        console.warn('播放音乐失败', e)
+                    }
+                }
+                pauseMusic() {
+                    this.audioElement?.pause(),
+                    this.updateMusicPlayButton()
+                }
+                toggleMusicPlayback() {
+                    this.audioElement?.paused ? this.playMusic() : this.pauseMusic()
+                }
+                updateMusicPlayButton() {
+                    const e = !(this.audioElement?.paused ?? !0);
+                    $('#music-play-btn').html(`<i class="fas ${e ? 'fa-pause' : 'fa-play'}"></i><span>${e ? '暂停' : '播放'}</span>`)
+                }
+                updateMusicProgressUI() {
+                    const e = this.audioElement?.currentTime ?? 0
+                      , t = this.audioElement?.duration ?? 0;
+                    $('#music-progress').attr('max', Number.isFinite(t) && t > 0 ? t : 0).val(e),
+                    $('#music-current-time').text(this.formatMusicTime(e)),
+                    $('#music-duration').text(this.formatMusicTime(t))
+                }
+                formatMusicTime(e) {
+                    return Number.isFinite(e) && e >= 0 ? `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(Math.floor(e % 60)).padStart(2, '0')}` : '00:00'
+                }
+                seekMusic(e) {
+                    this.audioElement && (this.isSeekingMusic = !0,
+                    this.audioElement.currentTime = Number.isFinite(e) ? e : 0,
+                    this.updateMusicProgressUI(),
+                    window.setTimeout(() => {
+                        this.isSeekingMusic = !1
+                    }, 50))
+                }
+                setMusicVolume(e, t=!0) {
+                    const a = Math.min(1, Math.max(0, Number.isFinite(e) ? e : 1));
+                    this.audioElement && (this.audioElement.volume = a),
+                    $('#music-volume').val(a),
+                    t && this.saveMusicVolume(a)
+                }
+                selectMusicPlaylist(e) {
+                    if (!Number.isInteger(e) || e < 0 || e >= this.musicPlaylists.length)
+                        return;
+                    this.activePlaylistIndex = e,
+                    this.currentTrackIndex = 0,
+                    this.saveMusicPlaybackState(),
+                    this.loadCurrentTrack(!0)
+                }
+                selectMusicTrack(e, t=!1) {
+                    const a = this.getCurrentPlaylist();
+                    if (!Number.isInteger(e) || e < 0 || e >= (a?.tracks?.length ?? 0))
+                        return;
+                    this.currentTrackIndex = e,
+                    this.saveMusicPlaybackState(),
+                    this.loadCurrentTrack(t)
+                }
+                cyclePlayMode() {
+                    const e = this.musicModeOrder.indexOf(this.playMode);
+                    this.playMode = this.musicModeOrder[(e + 1) % this.musicModeOrder.length],
+                    this.saveMusicPlaybackState(),
+                    this.renderMusicPlayer()
+                }
+                getNextTrackIndex(e=!1) {
+                    const t = this.getCurrentPlaylist()?.tracks?.length ?? 0;
+                    if (!t)
+                        return null;
+                    if ('random' === this.playMode)
+                        return 1 === t ? 0 : (() => {
+                            let e = this.currentTrackIndex;
+                            for (; e === this.currentTrackIndex; )
+                                e = Math.floor(Math.random() * t);
+                            return e
+                        })();
+                    if ('loop' === this.playMode)
+                        return (this.currentTrackIndex + 1) % t;
+                    const a = this.currentTrackIndex + 1;
+                    return a < t ? a : e ? null : this.currentTrackIndex
+                }
+                handleMusicEnded() {
+                    const e = this.getNextTrackIndex(!0);
+                    null === e ? (this.audioElement.currentTime = 0,
+                    this.pauseMusic(),
+                    this.updateMusicProgressUI()) : this.selectMusicTrack(e, !0)
+                }
+                playNextTrack(e=!1) {
+                    const t = this.getNextTrackIndex(e);
+                    null === t ? (this.audioElement.currentTime = 0,
+                    this.pauseMusic(),
+                    this.updateMusicProgressUI()) : this.selectMusicTrack(t, !0)
                 }
                 initKeyboardShortcutsState() {
                     const e = this.getKeyboardShortcutsEnabled();
@@ -1445,26 +2240,348 @@
                 }
                 toggleFullscreen() {
                     try {
-                        document.fullscreenElement ? document.exitFullscreen().catch(e => {
-                            console.log(`无法退出全屏模式: ${e.message}`)
+                        const e = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+                        e.then(() => {
+                    this.updateFullscreenButtonState(Boolean(document.fullscreenElement));
+
+                    $('#brightness-btn').off('click.brightness').on('click.brightness', e => {
+                        e.stopPropagation();
+                        const t = $('#brightness-popover');
+                        t.toggleClass('active'),
+                        t.hasClass('active') && window.brightnessManager?.updateUI(),
+                        this.syncModalState()
+                    });
                         }
-                        ) : document.documentElement.requestFullscreen().catch(e => {
-                            console.log(`无法进入全屏模式: ${e.message}`)
+                        ).catch(t => {
+                            console.log(`全屏切换失败: ${t.message}`);
                         }
-                        )
+                        );
                     } catch (e) {
                         console.error('全屏切换失败:', e)
                     }
+                }
+                updateFullscreenButtonState(e) {
+                    const t = $('#fullscreen-btn');
+                    t.attr('aria-pressed', e);
+                    const a = t.find('.nav-icon i');
+                    a.toggleClass('fa-expand', !e).toggleClass('fa-compress', e);
+                    t.find('.nav-text').text(e ? '退出' : '全屏');
+                }
+                getReplayEnabled() {
+                    try {
+                        const e = localStorage.getItem('iswp_replay_enabled');
+                        if (null !== e)
+                            return 'true' === e
+                    } catch {}
+                    return !1
+                }
+                setReplayEnabled(e) {
+                    try {
+                        localStorage.setItem('iswp_replay_enabled', e.toString())
+                    } catch (e) {
+                        console.warn('Could not save replay setting', e)
+                    }
+                    this.updateReplayButtonVisibility(),
+                    e || this.closeReplayPanel()
+                }
+                updateReplayButtonVisibility() {
+                    const e = this.getReplayEnabled();
+                    $('#replay-btn-container').toggleClass('is-hidden', !e)
+                }
+                initReplayToggleState() {
+                    const e = this.getReplayEnabled();
+                    $('#replay-toggle').prop('checked', e)
+                }
+                initializeReplay() {
+                    this.updateReplayButtonVisibility()
+                }
+                toggleReplayPanel() {
+                    const e = $('#replay-panel');
+                    e.hasClass('active') ? this.closeReplayPanel() : this.openReplayPanel()
+                }
+                closeReplayPanel() {
+                    $('#replay-panel').removeClass('active selecting'),
+                    this._replaySelectionMode = !1,
+                    this._replaySelectedIndices = new Set,
+                    $('#replay-selection-bar').addClass('is-hidden'),
+                    $('#replay-panel-share').removeClass('is-hidden'),
+                    this.syncModalState()
+                }
+                renderReplayContent() {
+                    this._replaySelectedIndices = new Set;
+                    const e = this.uiController?._currentMemoir || [];
+                    if (0 === e.length) {
+                        $('#replay-panel-content').html('<div class="replay-empty">暂无对话记录</div>');
+                        return
+                    }
+                    let t = '';
+                    e.forEach((e, i) => {
+                        const n = e.speaker && e.speaker.trim() ? e.speaker.trim() : '旁白';
+                        t += `<div class="replay-entry selectable" data-replay-index="${i}">
+                            <div class="replay-checkbox"><i class="fas fa-check"></i></div>
+                            <div class="replay-speaker">${n}</div>
+                            <div class="replay-text">${e.text}</div>
+                        </div>`
+                    });
+                    $('#replay-panel-content').html(t),
+                    $('.replay-entry.selectable').off('click.replaySelect').on('click.replaySelect', e => {
+                        this._replaySelectionMode && this._toggleReplaySelection(parseInt($(e.currentTarget).data('replay-index')))
+                    })
+                }
+                openReplayPanel() {
+                    this.renderReplayContent(),
+                    this._replaySelectionMode = !1,
+                    this._replaySelectedIndices = new Set,
+                    $('#replay-panel').addClass('active'),
+                    $('#replay-selection-bar').addClass('is-hidden'),
+                    $('#replay-panel-share').removeClass('is-hidden'),
+                    this.syncModalState()
+                }
+                enterSelectionMode() {
+                    const e = this.uiController?._currentMemoir || [];
+                    if (0 === e.length)
+                        return;
+                    this._replaySelectionMode = !0,
+                    this._replaySelectedIndices = new Set,
+                    $('.replay-entry.selectable').removeClass('selected'),
+                    $('#replay-panel').addClass('selecting'),
+                    $('#replay-selection-bar').removeClass('is-hidden'),
+                    $('#replay-panel-share').addClass('is-hidden'),
+                    console.log('📖 进入回放选择模式')
+                }
+                exitSelectionMode() {
+                    this._replaySelectionMode = !1,
+                    this._replaySelectedIndices = new Set,
+                    $('.replay-entry.selectable').removeClass('selected'),
+                    $('#replay-panel').removeClass('selecting'),
+                    $('#replay-selection-bar').addClass('is-hidden'),
+                    $('#replay-panel-share').removeClass('is-hidden'),
+                    console.log('📖 退出回放选择模式')
+                }
+                _toggleReplaySelection(e) {
+                    Number.isInteger(e) && (this._replaySelectedIndices.has(e) ? this._replaySelectedIndices.delete(e) : this._replaySelectedIndices.add(e),
+                    $(`.replay-entry[data-replay-index="${e}"]`).toggleClass('selected', this._replaySelectedIndices.has(e)))
+                }
+                _getSelectedEntries() {
+                    const e = this.uiController?._currentMemoir || [];
+                    return Array.from(this._replaySelectedIndices).sort((e, t) => e - t).map(t => e[t]).filter(e => e)
+                }
+                async _loadHtml2Canvas() {
+                    if (window.html2canvas)
+                        return window.html2canvas;
+                    return new Promise((e, t) => {
+                        const a = document.createElement('script');
+                        a.src = 'https://html2canvas.hertzen.com/dist/html2canvas.min.js',
+                        a.onload = () => e(window.html2canvas),
+                        a.onerror = t,
+                        document.head.appendChild(a)
+                    }
+                    )
+                }
+                async _generateDialogueOnlyImage(e) {
+                    await this._loadHtml2Canvas();
+                    const t = document.createElement('div');
+                    t.style.cssText = 'position:fixed;left:-9999px;top:0;width:640px;background:var(--ui-bg-heavy,#1d1d1f);color:var(--text-color,#f5f5f7);padding:0;z-index:-1;font-family:sans-serif;border-radius:16px;overflow:hidden;',
+                    document.body.appendChild(t);
+                    const a = document.createElement('div');
+                    a.style.cssText = 'padding:20px 24px;border-bottom:1px solid var(--ui-border-color,rgba(255,255,255,0.1));display:flex;align-items:center;gap:8px;',
+                    a.innerHTML = '<i class="fas fa-book-open" style="color:var(--primary-color,#0a84ff);font-size:18px;"></i><span style="font-size:16px;font-weight:600;">记忆回放</span>',
+                    t.appendChild(a);
+                    const n = document.createElement('div');
+                    n.style.cssText = 'padding:20px;',
+                    e.forEach(e => {
+                        const t = document.createElement('div');
+                        t.style.cssText = 'margin-bottom:16px;padding:12px 16px;background:var(--ui-bg,rgba(255,255,255,0.05));border-radius:12px;border:1px solid var(--ui-border-color,rgba(255,255,255,0.1));';
+                        const a = document.createElement('div');
+                        a.style.cssText = 'font-size:13px;font-weight:600;color:var(--primary-color,#0a84ff);margin-bottom:6px;',
+                        a.textContent = e.speaker && e.speaker.trim() ? e.speaker.trim() : '旁白';
+                        const s = document.createElement('div');
+                        s.style.cssText = 'font-size:14px;line-height:1.6;',
+                        s.textContent = e.text,
+                        t.appendChild(a),
+                        t.appendChild(s),
+                        n.appendChild(t)
+                    }
+                    ),
+                    t.appendChild(n);
+                    const s = await html2canvas(t, {
+                        backgroundColor: null,
+                        scale: 2
+                    });
+                    document.body.removeChild(t),
+                    this._downloadImage(s, '记忆回放_对话.png')
+                }
+                _downloadImage(e, t) {
+                    e.toBlob(e => {
+                        if (!e)
+                            return;
+                        const t = URL.createObjectURL(e)
+                          , a = document.createElement('a');
+                        a.href = t,
+                        a.download = '记忆回放共享_' + Date.now() + '.png',
+                        document.body.appendChild(a),
+                        a.click(),
+                        document.body.removeChild(a),
+                        URL.revokeObjectURL(t)
+                    }
+                    , 'image/png')
+                }
+                async _generateSceneWithDialogueImage(e) {
+                    const t = document.getElementById('view-novel');
+                    if (!t)
+                        return void o().error('场景元素未找到');
+                    const a = t.getBoundingClientRect()
+                      , n = a.width
+                      , s = a.height
+                      , i = n * 2
+                      , r = s * 2
+                      , c = document.createElement('canvas')
+                      , l = c.getContext('2d');
+                    c.width = Math.max(i, 640);
+                    const d = window.brightnessManager?.currentBackground || this.llmrpParser?.currentBackground || '';
+                    const h = d ? d.replace('qianyedoufu.dpdns.org', 'pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev') : '';
+                    const p = e => new Promise((t, a) => {
+                        const n = new Image;
+                        n.crossOrigin = 'anonymous',
+                        n.onload = () => t(n),
+                        n.onerror = a,
+                        n.src = e
+                    }
+                    );
+                    let u = null;
+                    if (h)
+                        try {
+                            u = await p(h)
+                        } catch (e) {}
+                    const f = t.querySelectorAll('.character-sprite.dynamic');
+                    const m = [];
+                    f.forEach(e => {
+                        const t = e.src.replace('qianyedoufu.dpdns.org', 'pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev')
+                          , n = e.getBoundingClientRect();
+                        m.push(p(t).then(t => ({
+                            img: t,
+                            x: (n.left - a.left) * 2,
+                            y: (n.top - a.top) * 2,
+                            w: n.width * 2,
+                            h: n.height * 2
+                        })))
+                    }
+                    );
+                    const g = await Promise.allSettled(m);
+                    const S = c.width;
+                    l.font = '210px sans-serif';
+                    const v = 400
+                      , y = 280
+                      , b = 60
+                      , w = 20;
+                    const wrap = function(e) {
+                        const t = [];
+                        let a = '';
+                        for (let n = 0; n < e.length; n++) {
+                            const i = e[n];
+                            l.measureText(a + i).width > S - 120 && a.length > 0 ? (t.push(a),
+                            a = i) : a += i
+                        }
+                        return a.length > 0 && t.push(a),
+                        0 === t.length ? [e] : t
+                    };
+                    const k = [];
+                    e.forEach(e => {
+                        const t = e.speaker && e.speaker.trim() ? e.speaker.trim() : '旁白'
+                          , a = e.text || ''
+                          , n = wrap(a);
+                        const s = k.length - 1;
+                        s >= 0 && k[s].speaker === t ? (k[s].lines.push(...n),
+                        k[s].lineCount += n.length) : k.push({
+                            speaker: t,
+                            lines: n,
+                            lineCount: n.length
+                        })
+                    }
+                    );
+                    const C = k.map(e => ({
+                        ...e,
+                        blockHeight: v + e.lineCount * y + b + w
+                    }))
+                      , x = C.reduce((e, t) => e + t.blockHeight, 0) + 10;
+                    c.height = r + x,
+                    l.fillStyle = '#1d1d1f',
+                    l.fillRect(0, 0, c.width, c.height),
+                    u && l.drawImage(u, 0, 0, i, r),
+                    l.save(),
+                    l.beginPath(),
+                    l.rect(0, 0, i, r),
+                    l.clip(),
+                    g.forEach(e => {
+                        'fulfilled' === e.status && e.value && l.drawImage(e.value.img, e.value.x, e.value.y, e.value.w, e.value.h)
+                    }
+                    ),
+                    l.restore(),
+                    l.fillStyle = '#1d1d1f',
+                    l.fillRect(0, r, c.width, x);
+                    let T = r + 10;
+                    C.forEach(e => {
+                        l.fillStyle = 'rgba(255,255,255,0.04)',
+                        l.fillRect(10, T, c.width - 20, e.blockHeight),
+                        l.fillStyle = '#0a84ff',
+                        l.font = 'bold 156px sans-serif',
+                        l.fillText(e.speaker, 60, T + 180),
+                        l.font = '210px sans-serif',
+                        l.fillStyle = '#f5f5f7',
+                        e.lines.forEach((t, a) => {
+                            l.fillText(t, 60, T + v + a * y)
+                        }
+                        ),
+                        T += e.blockHeight
+                    }
+                    );
+                    try {
+                        c.toBlob(e => {
+                            if (!e)
+                                return;
+                            const t = URL.createObjectURL(e)
+                              , a = document.createElement('a');
+                            a.href = t,
+                            a.download = '记忆回放_附图_' + Date.now() + '.png',
+                            document.body.appendChild(a),
+                            a.click(),
+                            document.body.removeChild(a),
+                            URL.revokeObjectURL(t)
+                        }
+                        , 'image/png')
+                    } catch (e) {
+                        o().error('导出失败，请重试')
+                    }
+                }
+                applyBackgroundColorChoice(e) {
+                   backgroundColorManager.saveKey(e),
+                   backgroundColorManager.applyKey(e),
+                   applyGlobalBackgroundColor(e)
+                }
+                highlightBackgroundChoice(e) {
+                   $('.background-color-btn').removeClass('active');
+                   $(`.background-color-btn[data-bg-key="${e}"]`).addClass('active')
                 }
                 destroy() {
                     this.cleanupKeyboardShortcuts(),
                     this.cleanupFullscreenListener(),
                     $('#prev-btn, #next-btn').off('.dialogue'),
                     $('.dialogue-box').off('.dialogue'),
-                    $('#settings-btn, .theme-btn').off('.settings'),
+                    $('#settings-btn, #music-btn, .theme-btn').off('.settings .musicPanel'),
                     $('#text-animation-type, #text-speed-slider, #font-size-slider').off('.settings'),
-                    $('#bgm-toggle, #fullscreen-toggle').off('.settings'),
-                    $(document).off('.settings'),
+                    $('#musicbox-toggle, #fullscreen-toggle, #music-play-btn, #music-next-btn, #music-mode-btn').off('.settings .musicPlayer'),
+                    $('#music-progress, #music-volume').off('.musicPlayer'),
+                    $(document).off('.settings .musicPlayer'),
+                    $('#replay-btn').off('.replay'),
+                    $('#replay-panel-close').off('.replay'),
+                    $('#replay-panel-share').off('.replay'),
+                    $('#replay-confirm-btn').off('.replay'),
+                    $('#replay-scene-confirm-btn').off('.replay'),
+                    $('#replay-select-all-btn').off('.replay'),
+                    $('#replay-cancel-btn').off('.replay'),
+                    $('#replay-toggle').off('.settings'),
+                    $(document).off('.replay'),
+                    this.closeReplayPanel(),
                     console.log('事件处理器已销毁')
                 }
             }
@@ -1543,11 +2660,65 @@
                     v.initialize(),
                     window.enableBreathing = M,
                     window.disableBreathing = I,
+                    window.brightnessManager = new BrightnessManager,
                     f = new r(p,v),
                     f.initialize(),
                     y = new h(p,v),
                     y.initialize(),
                     f.setLLMRPParser(y),
+                    function() {
+                        const e = $('#view-novel');
+                        let t = !1
+                          , a = 0
+                          , n = 0;
+                        e.on('wheel.bgPan', function(e) {
+                            y.backgroundIsTall && (e.preventDefault(),
+                            y.panBackground(e.originalEvent.deltaY > 0 ? 5 : -5))
+                        }),
+                        e.on('mousedown.bgPan', function(s) {
+                            if (!y.backgroundIsTall) return;
+                            if ($(s.target).closest('.ui-layer, .character-layer, .cg-layer, .cg-card, button, input, .nav-btn, .nav-control-btn, .dialogue-box, .replay-btn-container, #bg-scroll-controls').length) return;
+                            t = !0,
+                            a = s.clientY,
+                            n = y.backgroundPanPercent,
+                            e.css('cursor', 'grabbing'),
+                            s.preventDefault()
+                        }),
+                        $(document).on('mousemove.bgPan', function(s) {
+                            if (!t) return;
+                            const i = e.height()
+                              , r = e.width()
+                              , c = r / (y.backgroundImageWidth / y.backgroundImageHeight)
+                              , l = Math.max(0, c - i);
+                            if (l <= 0) return;
+                            const d = (a - s.clientY) / l * 100;
+                            y.panBackgroundTo(n + d)
+                        }),
+                        $(document).on('mouseup.bgPan', function() {
+                            t && (t = !1,
+                            e.css('cursor', ''))
+                        }),
+                        $('#bg-scroll-up').on('click.bgPan', function() {
+                            y.panBackground(-10)
+                        }),
+                        $('#bg-scroll-down').on('click.bgPan', function() {
+                            y.panBackground(10)
+                        }),
+                        $('#dialogue-hide-btn').on('click', function(e) {
+                            e.stopPropagation();
+                            const t = $('#dialogue-hide-popup');
+                            t.is(':visible') ? t.hide() : (t.show(),
+                            t.find('input[value="' + y.dialogueHideMode + '"]').prop('checked', !0))
+                        }),
+                        $(document).on('click', function(e) {
+                            $(e.target).closest('.dialogue-hide-wrap').length || $('#dialogue-hide-popup').hide()
+                        }),
+                        $('#dialogue-hide-popup').on('click', '.dialogue-hide-option', function() {
+                            const e = $(this).data('mode');
+                            $('#dialogue-hide-popup input[value="' + e + '"]').prop('checked', !0),
+                            y.setDialogueHideMode(e)
+                        })
+                    }(),
                     function() {
                         let e = null
                           , t = null;
@@ -1613,7 +2784,9 @@
                         delete window.gameMessageInterval);
                         D(),
                         $(window).off('pagehide.gameApp'),
-                        $(document).off('click.gameApp')
+                        $(document).off('click.gameApp'),
+                        $('#view-novel').off('.bgPan'),
+                        $(document).off('.bgPan')
                     }(),
                     console.log('旮旯给木界面卸载完成')
                 } catch (e) {
@@ -1772,7 +2945,9 @@
             --shadow-color-light: rgba(0,0,0,0.2);
             --shadow-color-medium: rgba(0,0,0,0.3);
             --blur-intensity: 20px;
-            --gold-color: #ffd700
+            --gold-color: #ffd700;
+            --app-background: #101828;
+            --stage-fallback-bg: #101828
         }
 
         [data-theme=light] {
@@ -1834,13 +3009,19 @@
             box-sizing: border-box
         }
 
+        html {
+            height: 100%;
+            background: var(--app-background, #101828);
+        }
+
         body {
             font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-            background: var(--bg-gradient);
+            background: var(--app-background, var(--bg-gradient));
             color: var(--text-color);
             overflow: hidden;
             width: 100%;
-            aspect-ratio: 16/9;
+            height: 100%;
+            min-height: 100vh;
             transition: background .5s ease,color .5s ease
         }
 
@@ -1866,8 +3047,10 @@
             display: flex;
             flex-direction: column;
             width: 100%;
-            height: 100%;
-            position: relative
+            min-height: 100vh;
+            position: relative;
+            background-color: var(--app-background, #101828);
+            transition: background-color .3s ease
         }
 
         #app-container.modal-active>#content-area {
@@ -1876,93 +3059,371 @@
             transition: all .4s cubic-bezier(0.25,0.46,0.45,0.94)
         }
 
+/* === 视觉小说部分开始 === */
+#content-area {
+    flex: 1;
+    position: relative;
+    overflow: visible;
+    transition: all .4s cubic-bezier(0.25,0.46,0.45,0.94);
+    background-color: var(--stage-fallback-bg, #101828);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(28px, 5.5vw, 76px);
+}
 
-        /* === 视觉小说部分开始 === */
- #content-area {
-            flex: 1;
-            position: relative;
-            overflow: hidden;
-            transition: all .4s cubic-bezier(0.25,0.46,0.45,0.94)
-        }
+#view-novel {
+    position: relative;
+    width: min(100vw, calc(92vh * 16 / 9), 1730px);
+    aspect-ratio: 16 / 9;
+    max-height: 92vh;
+    border-radius: 32px;
+    overflow: hidden;
+    background-color: var(--stage-fallback-bg, #101828);
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-position: center center;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.55);
+    isolation: isolate;
+}
 
-        .background-overlay {
+.background-overlay {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            background: #000;
+            background: var(--stage-fallback-bg, #101828);
             opacity: 0;
             z-index: 2;
             pointer-events: none;
             transition: opacity .5s ease
         }
 
-        .character-layer {
+        .bg-image {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
-            height: 100%;
+            height: auto;
+            z-index: 1;
+            pointer-events: none;
+            transition: transform .3s ease
+        }
+
+        .character-layer {
+            position: absolute;
+            top: clamp(20px, 3vh, 32px);
+            left: clamp(20px, 3vw, 32px);
+            right: clamp(20px, 3vw, 32px);
+            bottom: clamp(120px, 8vh, 180px);
+            width: auto;
+            height: auto;
             z-index: 2;
             display: flex;
             justify-content: center;
             align-items: flex-end;
-            padding-bottom: 50px
         }
 
         .cg-layer {
+            position: absolute;
+            top: clamp(40px, 5vh, 72px);
+            left: clamp(48px, 5vw, 96px);
+            right: clamp(48px, 5vw, 96px);
+            bottom: clamp(160px, 12vh, 240px);
+            z-index: 4;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity .3s ease,visibility .3s ease;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: clamp(10px, 1.8vw, 28px);
+            background: transparent;
+            overflow: visible;
+            border-radius: 24px;
+        }
+
+        .cg-layer::after {
+            display: none;
+        }
+
+        .cg-layer .cg-card {
+            position: relative;
+            width: min(100%, 1180px);
+            max-width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            isolation: isolate;
+            z-index: 1;
+        }
+
+        .cg-layer .cg-image {
+            position: relative;
+            max-width: 100%;
+            height: 100%;
+            width: auto;
+            object-fit: contain;
+            border-radius: 24px;
+            background: transparent;
+            border: none;
+            box-shadow: 0 18px 60px rgba(0,0,0,0.45);
+            transition: transform 300ms ease,box-shadow 200ms ease,opacity .3s ease;
+            cursor: zoom-in;
+            opacity: 0;
+        }
+
+        .cg-layer.active .cg-image {
+            opacity: 1;
+        }
+
+        .cg-layer.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            z-index: 20;
+        }
+
+        .ui-layer {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            z-index: 4;
-            opacity: 0;
-            visibility: hidden;
-            transition: opacity .3s ease,visibility .3s ease;
+            z-index: 10;
             pointer-events: none
         }
 
-        .cg-layer .cg-image {
+        .bg-scroll-controls {
             position: absolute;
-            left: 50%;
+            right: 12px;
             top: 50%;
-            transform: translate(-50%,-50%) scale(0.85);
-            max-width: min(92%,1200px);
-            max-height: 82%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            z-index: 11;
+            pointer-events: auto
+        }
+
+        .bg-scroll-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: rgba(0,0,0,.35);
+            border: 1px solid rgba(255,255,255,.15);
+            color: rgba(255,255,255,.75);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            transition: background .2s,transform .15s;
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px)
+        }
+
+        .bg-scroll-btn:hover {
+            background: rgba(0,0,0,.55);
+            color: rgba(255,255,255,.95);
+            transform: scale(1.08)
+        }
+
+        .bg-scroll-btn:active {
+            transform: scale(.94)
+        }
+
+        .dialogue-hide-wrap {
+            position: relative;
+            pointer-events: auto
+        }
+
+        .dialogue-hide-popup {
+            position: absolute;
+            right: 0;
+            top: calc(100% + 8px);
+            width: 280px;
+            background: var(--ui-bg-heavy);
+            backdrop-filter: blur(var(--blur-intensity));
+            -webkit-backdrop-filter: blur(var(--blur-intensity));
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow: 0 12px 40px rgba(0,0,0,.4);
+            border: 1px solid var(--ui-border-color);
+            z-index: 100;
+            pointer-events: auto
+        }
+
+        .dialogue-hide-popup-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-color);
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--ui-border-color)
+        }
+
+        .dialogue-hide-option {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 10px 8px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background .2s;
+            margin-bottom: 4px
+        }
+
+        .dialogue-hide-option:hover {
+            background: rgba(255,255,255,.06)
+        }
+
+        .dialogue-hide-option input[type="radio"] {
+            margin-top: 2px;
+            accent-color: var(--primary-color)
+        }
+
+        .dialogue-hide-option-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px
+        }
+
+        .dialogue-hide-option-text strong {
+            font-size: 13px;
+            color: var(--text-color)
+        }
+
+        .dialogue-hide-option-text small {
+            font-size: 11px;
+            color: var(--text-color);
+            opacity: .6;
+            line-height: 1.4
+        }
+
+
+        .cg-close-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.45);
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+            transition: background .2s ease, transform .2s ease;
+        }
+
+        .cg-close-btn:hover {
+            background: rgba(255,255,255,0.2);
+            transform: scale(1.05);
+        }
+
+        .cg-close-btn:active {
+            transform: scale(0.95);
+        }
+
+        @media (max-width: 768px) {
+            .cg-layer {
+                top: clamp(16px, 3vh, 40px);
+                bottom: clamp(100px, 10vh, 180px);
+                padding: clamp(4px, 1vw, 14px);
+                border-radius: 16px;
+            }
+
+            .cg-layer .cg-image {
+                border-radius: 16px;
+                box-shadow: 0 10px 36px rgba(0,0,0,0.45);
+            }
+
+            .cg-close-btn {
+                width: 42px;
+                height: 42px;
+                top: 6px;
+                right: 6px;
+            }
+        }
+
+        body.cg-fullscreen-open {
+            overflow: hidden;
+        }
+
+        .cg-fullscreen-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(3, 5, 15, 0.92);
+            z-index: 9999;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.25s ease, visibility 0.25s ease;
+            padding: clamp(20px, 4vw, 60px);
+            padding-bottom: clamp(40px, 8vh, 120px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        .cg-fullscreen-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .cg-fullscreen-overlay .cg-fullscreen-image {
+            display: block;
+            max-width: min(95vw, 1600px);
             width: auto;
             height: auto;
             object-fit: contain;
-            border-radius: 20px;
-            background: var(--ui-bg-heavy);
-            border: 1px solid var(--ui-border-color);
-            box-shadow: 0 2px 8px var(--shadow-color-light);
-            filter: blur(8px);
-            transition: transform 600ms cubic-bezier(0.25,0.46,0.45,0.94),filter 400ms ease-out,box-shadow 200ms ease;
-            pointer-events: auto;
+            border-radius: 28px;
+            border: 1px solid rgba(255,255,255,0.18);
+            box-shadow: 0 25px 90px rgba(0,0,0,0.55);
+            transition: transform 0.2s ease;
+            margin: clamp(40px, 6vh, 80px) auto;
+        }
+
+        .cg-fullscreen-controls {
+            position: fixed;
+            top: clamp(16px, 3vh, 36px);
+            right: clamp(16px, 3vw, 48px);
+            display: flex;
+            gap: 12px;
+            z-index: 10000;
+        }
+
+        .cg-fullscreen-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(0,0,0,0.45);
+            color: #fff;
             cursor: pointer;
-            will-change: transform,filter
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
         }
 
-        .cg-layer .cg-image:hover {
-            box-shadow: 0 4px 16px var(--shadow-color-light);
-            filter: brightness(105%);
-            transform: translate(-50%,-50%) scale(0.87)
+        .cg-fullscreen-btn:hover {
+            background: rgba(255,255,255,0.2);
+            border-color: rgba(255,255,255,0.6);
+            transform: translateY(-1px);
         }
 
-        .cg-layer .cg-image:active {
-            transform: translate(-50%,-50%) scale(0.83)
-        }
-
-        .cg-layer.active {
-            opacity: 1;
-            visibility: visible
-        }
-
-        .cg-layer.active .cg-image {
-            transform: translate(-50%,-50%) scale(1);
-            filter: blur(0)
+        .cg-fullscreen-btn:active {
+            transform: translateY(0);
         }
 
         .character-container {
@@ -1971,9 +3432,11 @@
             justify-content: center;
             align-items: flex-end;
             width: 100%;
-            height: 120%;
-            min-height: 400px;
-            margin-top: 0%
+            height: 100%;
+            min-height: 0;
+            margin: 0;
+            padding: clamp(16px, 3vw, 48px);
+            gap: clamp(12px, 2vw, 32px);
         }
 
         #character-sprite.character-sprite,.character-sprite.old-sprite,#character-left,#character-right {
@@ -2591,118 +4054,107 @@
             display: flex;
             justify-content: flex-end;
             align-items: center;
-            padding: 20px;
-            width: 100%;
-            gap: 20px;
-            pointer-events: auto
+            position: absolute;
+            top: clamp(20px, 3vh, 48px);
+            right: clamp(16px, 3vw, 48px);
+            padding: 0;
+            border-radius: 999px;
+            background: transparent;
+            backdrop-filter: none;
+            border: none;
+            box-shadow: none;
+            gap: 0;
+            pointer-events: none;
+            z-index: 12;
         }
 
         #main-nav {
             display: flex;
-            align-items: center;
-            gap: 8px
+            align-items: flex-start;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .nav-secondary-column {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
         }
 
         .nav-btn {
             display: flex;
             align-items: center;
-            padding: 4px;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            padding: 0;
             margin: 0;
-            background: var(--ui-bg);
-            border: 1px solid rgba(0,0,0,0);
-            border-radius: 20px;
+            background: transparent;
+            border: none;
+            border-radius: 50%;
             cursor: pointer;
-            transition: all .4s cubic-bezier(0.25,0.46,0.45,0.94);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            box-shadow: 0 2px 8px var(--shadow-color-light)
+            transition: background-color .25s ease, transform .25s ease;
+            box-shadow: none;
         }
 
         .nav-btn:hover {
-            background: var(--primary-color-light);
-            border-color: var(--primary-color-lighter)
+            background: rgba(255,255,255,0.15);
+            transform: scale(1.05);
+        }
+
+        .nav-btn:active {
+            transform: scale(0.95);
         }
 
         .nav-btn.active {
-            background: var(--primary-color)
+            background: rgba(255,255,255,0.2);
         }
 
         .nav-icon {
-            width: 32px;
-            height: 32px;
+            width: 36px;
+            height: 36px;
             background: rgba(0,0,0,0);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             box-shadow: none;
-            transition: all .4s ease
+            transition: all .3s ease;
         }
 
         .nav-icon i {
-            font-size: 16px;
+            font-size: 18px;
             color: var(--text-color);
-            transition: color .5s ease
+            transition: color .3s ease;
         }
 
         .nav-btn.active .nav-icon i {
-            color: #fff
+            color: #fff;
         }
 
         .nav-text {
-            font-size: 14px;
-            font-weight: 500;
-            color: var(--text-color);
-            white-space: nowrap;
-            max-width: 0;
-            opacity: 0;
-            overflow: hidden;
-            transition: all .4s cubic-bezier(0.25,0.46,0.45,0.94);
-            margin-left: 0
-        }
-
-        .nav-btn:hover .nav-text,.nav-btn.active .nav-text {
-            max-width: 60px;
-            opacity: 1;
-            margin-left: 8px;
-            margin-right: 8px
-        }
-
-        .nav-btn.active .nav-text {
-            color: #fff
+            display: none;
         }
 
         .nav-btn.disabled,.nav-btn:disabled {
             opacity: .5;
             cursor: not-allowed;
-            pointer-events: none
+            pointer-events: none;
         }
 
-        .nav-btn.disabled:hover,.nav-btn:disabled:hover {
-            background: var(--ui-bg);
-            border-color: var(--ui-border-color)
-        }
-
-        .nav-btn.disabled .nav-text,.nav-btn:disabled .nav-text {
-            max-width: 0;
-            opacity: 0;
-            margin-left: 0;
-            margin-right: 0
+        .nav-btn.is-hidden {
+            display: none;
         }
 
         @media (max-width: 768px) {
-            .nav-text {
-                display:none
+            .nav-btn {
+                width: 40px;
+                height: 40px;
             }
 
             .nav-icon {
-                margin-right: 0
-            }
-
-            .nav-btn {
-                min-width: 36px;
-                height: 36px;
-                padding: 2px
+                width: 28px;
+                height: 28px;
             }
         }
 
@@ -2716,9 +4168,9 @@
             pointer-events: none
         }
 
-        .settings-popover {
+        .settings-popover,
+        .music-player-panel {
             position: absolute;
-            top: 60px;
             right: 20px;
             background: var(--ui-bg-heavy);
             backdrop-filter: blur(var(--blur-intensity));
@@ -2732,10 +4184,22 @@
             transform: translateY(-10px) scale(0.95);
             transition: all .3s cubic-bezier(0.25,0.46,0.45,0.94);
             z-index: 1000;
-            min-width: 200px;
             max-width: calc(100vw - 40px);
             max-height: calc(100vh - 100px);
-            overflow-y: auto
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y
+        }
+
+        .settings-popover {
+            top: 60px;
+            min-width: 200px;
+        }
+
+        .music-player-panel {
+            top: 170px;
+            width: 360px;
         }
 
         .settings-popover::-webkit-scrollbar {
@@ -2747,14 +4211,16 @@
             -ms-overflow-style: none
         }
 
-        .settings-popover.active {
+        .settings-popover.active,
+        .music-player-panel.active {
             opacity: 1;
             visibility: visible;
             transform: translateY(0) scale(1)
         }
 
         @media (max-width: 768px) {
-            .settings-popover {
+            .settings-popover,
+            .music-player-panel {
                 position:fixed;
                 top: 50%;
                 left: 50%;
@@ -2765,7 +4231,8 @@
                 max-height: calc(100vh - 80px)
             }
 
-            .settings-popover.active {
+            .settings-popover.active,
+            .music-player-panel.active {
                 transform: translate(-50%,-50%) scale(1)
             }
         }
@@ -2796,23 +4263,83 @@
         }
 
         .theme-buttons-container {
-            display: flex;
-            gap: 8px
+            display: grid;
+            gap: 12px;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
         }
 
-        .theme-btn {
-            width: 40px;
-            height: 40px;
+        .background-color-section {
+            margin-top: 16px;
+        }
+
+        .background-color-buttons {
+            display: grid;
+            gap: 12px;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .background-color-btn {
+            position: relative;
+            width: 100%;
+            padding: 12px 10px;
             border: 2px solid var(--ui-border-color);
-            border-radius: 50%;
+            border-radius: 12px;
             background: var(--ui-bg);
             color: var(--text-color);
             cursor: pointer;
             transition: all .3s ease;
             display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: flex-start;
+        }
+
+        .background-color-btn .background-color-swatch {
+            width: 100%;
+            height: 32px;
+            border-radius: 8px;
+            background: var(--swatch-color, #101828);
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.15);
+        }
+
+        .background-color-btn .background-color-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: inherit;
+            opacity: .9;
+        }
+
+        .background-color-btn.active,
+        .background-color-btn:hover {
+            border-color: var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+        }
+
+        .background-color-btn.active {
+            background: var(--primary-color);
+            color: #fff;
+        }
+
+        .theme-btn {
+            width: 60px;
+            height: 50px;
+            border: 2px solid var(--ui-border-color);
+            border-radius: 12px;
+            background: var(--ui-bg);
+            color: var(--text-color);
+            cursor: pointer;
+            transition: all .3s ease;
+            display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            font-size: 16px
+            font-size: 14px;
+            gap: 4px;
+        }
+
+        .theme-btn i {
+            font-size: 16px;
         }
 
         .theme-btn:hover {
@@ -3133,6 +4660,178 @@
             --slider-track-bg: rgba(255,255,255,0.2)
         }
 
+        .music-player-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .music-player-title {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .music-player-title h3 {
+            margin: 0;
+            font-size: 16px;
+            color: var(--text-color);
+        }
+
+        .music-player-title span {
+            font-size: 12px;
+            opacity: .7;
+            color: var(--text-color);
+        }
+
+        .music-playlists,
+        .music-track-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .music-section-label {
+            margin: 14px 0 8px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-color);
+            opacity: .8;
+        }
+
+        .music-playlist-btn,
+        .music-track-item {
+            width: 100%;
+            border: 1px solid var(--ui-border-color);
+            background: var(--ui-bg);
+            color: var(--text-color);
+            border-radius: 10px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: all .25s ease;
+            text-align: left;
+        }
+
+        .music-playlist-btn:hover,
+        .music-track-item:hover,
+        .music-playlist-btn.active,
+        .music-track-item.active {
+            border-color: var(--primary-color);
+            background: var(--ui-bg-light);
+            transform: translateY(-1px);
+        }
+
+        .music-track-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .music-track-order {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: rgba(var(--primary-color-rgb),0.18);
+            color: var(--primary-color);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .music-track-name {
+            flex: 1;
+            word-break: break-all;
+            font-size: 13px;
+        }
+
+        .music-now-playing {
+            margin-top: 14px;
+            padding: 12px;
+            border-radius: 12px;
+            background: var(--ui-bg);
+            border: 1px solid var(--ui-border-color);
+        }
+
+        .music-now-playing .music-meta-label {
+            font-size: 12px;
+            color: var(--text-color);
+            opacity: .7;
+        }
+
+        .music-now-playing .music-meta-value {
+            margin-top: 6px;
+            font-size: 14px;
+            color: var(--text-color);
+            font-weight: 600;
+            word-break: break-all;
+        }
+
+        .music-progress-group,
+        .music-volume-group {
+            margin-top: 14px;
+        }
+
+        .music-time-row,
+        .music-volume-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: var(--text-color);
+            opacity: .8;
+        }
+
+        .music-control-row {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .music-control-btn {
+            border: 1px solid var(--ui-border-color);
+            background: var(--ui-bg);
+            color: var(--text-color);
+            border-radius: 10px;
+            padding: 10px 8px;
+            cursor: pointer;
+            transition: all .25s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 13px;
+        }
+
+        .music-control-btn:hover {
+            border-color: var(--primary-color);
+            background: var(--ui-bg-light);
+        }
+
+        .music-control-btn .mode-label {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .music-empty-tip {
+            margin-top: 10px;
+            font-size: 12px;
+            color: var(--text-color);
+            opacity: .65;
+        }
+
+        .music-empty-tip.is-hidden {
+            display: none;
+        }
+
         .reset-setting-item {
             display: flex;
             justify-content: center;
@@ -3252,12 +4951,587 @@
     font-family: 'Heiti SC', sans-serif;
     font-weight: 700;
 }
+
+#dialogue-content {
+    max-height: 6.5em;
+    overflow-y: auto;
+    word-break: break-word;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,0.18) transparent;
+}
+
+.dialogue-text::-webkit-scrollbar {
+    width: 4px;
+}
+
+.dialogue-text::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,0.18);
+    border-radius: 2px;
+}
+
+.dialogue-nav-buttons {
+    position: absolute;
+    bottom: 24px;
+    right: 20px;
+    display: flex;
+    gap: 8px;
+    z-index: 11;
+    pointer-events: auto;
+}
+
+.nav-control-btn {
+    width: 42px;
+    height: 42px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.45);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.25s ease;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.nav-control-btn:hover {
+    background: rgba(255,255,255,0.18);
+    transform: scale(1.1);
+}
+
+.nav-control-btn:active {
+    transform: scale(0.94);
+}
+
+.nav-control-btn.disabled,
+.nav-control-btn:disabled {
+    opacity: 0.2;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.nav-control-btn i {
+    font-size: 18px;
+}
+
+@media (max-height: 600px) and (orientation: landscape) {
+    #content-area {
+        align-items: flex-start;
+        padding: clamp(2px, 1vw, 8px);
+    }
+
+    #view-novel {
+        overflow: visible;
+        margin-top: 0;
+    }
+
+    .dialogue-box {
+        bottom: auto;
+        top: calc(100% - 58px);
+        max-height: calc(8vh + 58px);
+        width: calc(100% - 120px);
+        max-width: 660px;
+        padding: 5px 12px;
+        border-radius: 12px 12px 0 0;
+    }
+
+    #speaker-name {
+        margin-bottom: 2px;
+        padding-bottom: 2px;
+        font-size: 12px;
+        border-bottom-width: 1px;
+    }
+
+    #dialogue-content {
+        max-height: calc(8vh + 58px - 35px);
+        font-size: 13px;
+        line-height: 1.5;
+        margin-bottom: 2px;
+    }
+
+    .dialogue-bottom-controls {
+        margin-top: 0;
+    }
+
+    .dialogue-nav-buttons {
+        bottom: 80px;
+        right: auto;
+        left: 0;
+        right: 0;
+        justify-content: space-between;
+        padding: 0 8px;
+        pointer-events: none;
+    }
+
+    .nav-control-btn {
+        width: 48px;
+        height: 48px;
+        pointer-events: auto;
+        background: rgba(0,0,0,0.55);
+    }
+
+    .nav-control-btn i {
+        font-size: 22px;
+    }
+
+    .character-layer {
+        bottom: clamp(60px, 8vh, 100px);
+    }
+
+    .cg-layer {
+        top: clamp(8px, 2vh, 28px);
+        bottom: clamp(60px, 10vh, 120px);
+        padding: clamp(4px, 1vw, 12px);
+        border-radius: 14px;
+    }
+
+    .cg-layer .cg-image {
+        border-radius: 14px;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+    }
+
+    .cg-close-btn {
+        width: 40px;
+        height: 40px;
+        top: 4px;
+        right: 4px;
+    }
+
+    .music-player-panel {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        right: auto;
+        transform: translate(-50%, -50%) scale(0.95);
+        width: calc(100vw - 40px);
+        max-width: 400px;
+        max-height: calc(100vh - 40px);
+    }
+
+    .music-player-panel.active {
+        transform: translate(-50%, -50%) scale(1);
+    }
+
+    .settings-popover {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        right: auto;
+        transform: translate(-50%, -50%) scale(0.95);
+        width: calc(100vw - 40px);
+        max-width: 400px;
+        max-height: calc(100vh - 40px);
+    }
+
+    .settings-popover.active {
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+        .replay-btn-container {
+            position: absolute;
+            top: clamp(20px, 3vh, 48px);
+            left: clamp(16px, 3vw, 48px);
+            z-index: 12;
+            pointer-events: auto;
+        }
+
+        .replay-btn-container.is-hidden {
+            display: none;
+        }
+
+        #replay-btn .nav-text {
+            display: none;
+        }
+
+        .replay-panel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.95);
+            width: min(90vw, 700px);
+            max-height: 80vh;
+            background: var(--ui-bg-heavy);
+            backdrop-filter: blur(var(--blur-intensity));
+            -webkit-backdrop-filter: blur(var(--blur-intensity));
+            border-radius: 20px;
+            border: 1px solid var(--ui-border-color);
+            box-shadow: 0 12px 48px var(--shadow-color-medium);
+            z-index: 2000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s cubic-bezier(0.25,0.46,0.45,0.94);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .replay-panel.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .replay-panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--ui-border-color);
+            flex-shrink: 0;
+        }
+
+        .replay-panel-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-color);
+        }
+
+        .replay-panel-title i {
+            color: var(--primary-color);
+            font-size: 18px;
+        }
+
+        .replay-panel-close {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            color: var(--text-color);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .replay-panel-close:hover {
+            background: rgba(255,255,255,0.2);
+            transform: scale(1.1);
+        }
+
+        .replay-panel-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            overscroll-behavior: contain;
+        }
+
+        .replay-entry {
+            margin-bottom: 16px;
+            padding: 12px 16px;
+            background: var(--ui-bg);
+            border-radius: 12px;
+            border: 1px solid var(--ui-border-color);
+        }
+
+        .replay-speaker {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--primary-color);
+            margin-bottom: 6px;
+        }
+
+        .replay-text {
+            font-size: 14px;
+            line-height: 1.6;
+            color: var(--text-color);
+        }
+
+        .replay-empty {
+            text-align: center;
+            color: var(--text-color);
+            opacity: 0.5;
+            padding: 40px 20px;
+            font-size: 14px;
+        }
+
+        .replay-panel-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .replay-panel-share {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            color: var(--text-color);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .replay-panel-share:hover {
+            background: rgba(255,255,255,0.2);
+            transform: scale(1.1);
+        }
+
+        .replay-panel-share.is-hidden {
+            display: none;
+        }
+
+        .replay-selection-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 12px 20px;
+            border-top: 1px solid var(--ui-border-color);
+            flex-shrink: 0;
+        }
+
+        .replay-selection-bar.is-hidden {
+            display: none;
+        }
+
+        .replay-selection-btn {
+            padding: 8px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .replay-selection-btn.confirm {
+            background: var(--primary-color);
+            color: #fff;
+        }
+
+        .replay-selection-btn.confirm:hover {
+            opacity: 0.85;
+            transform: translateY(-1px);
+        }
+
+        .replay-selection-btn.cancel {
+            background: var(--ui-bg);
+            color: var(--text-color);
+            border: 1px solid var(--ui-border-color);
+        }
+
+        .replay-selection-btn.cancel:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        .replay-panel.selecting .replay-entry {
+            cursor: pointer;
+            position: relative;
+            padding-left: 40px;
+        }
+
+        .replay-panel.selecting .replay-entry:hover {
+            border-color: var(--primary-color);
+            background: var(--primary-color-lighter);
+        }
+
+        .replay-panel.selecting .replay-entry.selected {
+            border-color: var(--primary-color);
+            background: var(--primary-color-light);
+        }
+
+        .replay-checkbox {
+            display: none;
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            border: 2px solid var(--ui-border-color);
+            background: var(--ui-bg);
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .replay-panel.selecting .replay-entry .replay-checkbox {
+            display: flex;
+        }
+
+        .replay-panel.selecting .replay-entry.selected .replay-checkbox {
+            background: var(--primary-color);
+            border-color: var(--primary-color);
+        }
+
+        .replay-panel.selecting .replay-entry.selected .replay-checkbox i {
+            color: #fff;
+            font-size: 12px;
+        }
+
+        .replay-checkbox i {
+            color: transparent;
+            font-size: 12px;
+            transition: color 0.2s ease;
+        }
+
+        .replay-selection-btn.select-all {
+            background: var(--ui-bg);
+            color: var(--text-color);
+            border: 1px solid var(--ui-border-color);
+        }
+
+        .replay-selection-btn.select-all:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: var(--primary-color);
+        }
+
+        @media (max-width: 768px) {
+            .replay-panel {
+                width: calc(100vw - 40px);
+                max-height: calc(100vh - 80px);
+            }
+
+            .replay-btn-container {
+                top: clamp(14px, 2.5vh, 40px);
+                left: clamp(10px, 2vw, 32px);
+            }
+        }
+}
+
+        #bg-brightness-overlay {
+            position: absolute;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            background: rgba(0, 0, 0, 0);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .brightness-popover {
+            position: absolute;
+            right: 20px;
+            top: 60px;
+            background: var(--ui-bg-heavy);
+            backdrop-filter: blur(var(--blur-intensity));
+            -webkit-backdrop-filter: blur(var(--blur-intensity));
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 8px 32px var(--shadow-color-medium);
+            border: 1px solid var(--ui-border-color);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-10px) scale(.95);
+            transition: all .3s cubic-bezier(.25,.46,.45,.94);
+            z-index: 1000;
+            min-width: 220px;
+            max-width: calc(100vw - 40px);
+        }
+
+        .brightness-popover.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0) scale(1);
+        }
+
+        .brightness-section {
+            margin-bottom: 16px;
+        }
+
+        .brightness-section label {
+            display: block;
+            font-size: 13px;
+            color: var(--text-color-secondary, #aaa);
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .brightness-mode-toggle {
+            display: flex;
+            background: rgba(255,255,255,.08);
+            border-radius: 10px;
+            padding: 3px;
+            gap: 2px;
+            margin-bottom: 16px;
+        }
+
+        .brightness-mode-btn {
+            flex: 1;
+            padding: 8px 12px;
+            border: none;
+            background: transparent;
+            color: var(--text-color);
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all .2s ease;
+        }
+
+        .brightness-mode-btn.active {
+            background: rgba(255,255,255,.15);
+        }
+
+        .brightness-slider-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brightness-slider-group input[type="range"] {
+            flex: 1;
+            -webkit-appearance: none;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255,255,255,.12);
+            outline: none;
+        }
+
+        .brightness-slider-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,.3);
+        }
+
+        .brightness-slider-value {
+            min-width: 40px;
+            text-align: right;
+            font-size: 13px;
+            color: var(--text-color);
+        }
+
+        @media (max-width: 768px) {
+            .brightness-popover {
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                right: auto;
+                transform: translate(-50%,-50%) scale(.95);
+                width: calc(100vw - 40px);
+                max-width: 300px;
+            }
+
+            .brightness-popover.active {
+                transform: translate(-50%,-50%) scale(1);
+            }
+        }
 </style>
 <body data-theme="dark">
     <div id="app-container">
         <main id="content-area">
-            <div id="view-novel" class="view-container active">
+            <div id="view-novel" class="view-container active"
+                 style="background-image: inherit;">
                 <div id="background-overlay" class="background-overlay"></div>
+                <img id="bg-image" class="bg-image" alt="" style="display:none" />
+                <div id="bg-brightness-overlay"></div>
                 <div class="character-layer">
                     <div class="character-container">
                         <div class="character-hover-trigger"></div>
@@ -3275,17 +5549,82 @@
                     </div>
                 </div>
                 <div class="cg-layer" id="cg-layer">
-                    <img id="cg-image" class="cg-image" alt="CG"/>
+                    <div class="cg-card">
+                        <button class="cg-close-btn" id="cg-close-btn" aria-label="关闭CG">
+                            <i class="fas fa-times"></i>
+                        </button>
+                        <img id="cg-image" class="cg-image" alt="CG"/>
+                    </div>
                 </div>
                 <div class="ui-layer">
+                    <div class="replay-btn-container is-hidden" id="replay-btn-container">
+                        <button class="nav-btn" id="replay-btn" title="记忆回放">
+                            <div class="nav-icon">
+                                <i class="fas fa-history"></i>
+                            </div>
+                            <span class="nav-text">回放</span>
+                        </button>
+                    </div>
                     <div class="top-header-container">
                         <nav id="main-nav">
-                            <button class="nav-btn" id="settings-btn">
-                                <div class="nav-icon">
-                                    <i class="fas fa-cog"></i>
+                            <div class="dialogue-hide-wrap">
+                                <button class="nav-btn" id="dialogue-hide-btn" title="对话框显示设置">
+                                    <div class="nav-icon">
+                                        <i class="fas fa-comment"></i>
+                                    </div>
+                                    <span class="nav-text">对话</span>
+                                </button>
+                                <div id="dialogue-hide-popup" class="dialogue-hide-popup" style="display:none">
+                                    <div class="dialogue-hide-popup-title">对话框显示设置</div>
+                                    <label class="dialogue-hide-option" data-mode="none">
+                                        <input type="radio" name="dialogue-hide-mode" value="none" checked />
+                                        <span class="dialogue-hide-option-text">
+                                            <strong>始终显示</strong>
+                                            <small>对话框正常显示，不受影响</small>
+                                        </span>
+                                    </label>
+                                    <label class="dialogue-hide-option" data-mode="always">
+                                        <input type="radio" name="dialogue-hide-mode" value="always" />
+                                        <span class="dialogue-hide-option-text">
+                                            <strong>始终隐藏对话框</strong>
+                                            <small>所有场景中的对话框都将被隐藏，仅显示背景与立绘</small>
+                                        </span>
+                                    </label>
+                                    <label class="dialogue-hide-option" data-mode="toggle">
+                                        <input type="radio" name="dialogue-hide-mode" value="toggle" />
+                                        <span class="dialogue-hide-option-text">
+                                            <strong>场景切换后隐藏</strong>
+                                            <small>切换场景时隐藏对话框，点击翻页按钮/区域后先显示对话框，再次点击才翻页。方便先欣赏背景再阅读对话</small>
+                                        </span>
+                                    </label>
                                 </div>
-                                <span class="nav-text">设置</span>
+                            </div>
+                            <button class="nav-btn" id="brightness-btn" title="背景亮度">
+                                <div class="nav-icon">
+                                    <i class="fas fa-sun"></i>
+                                </div>
+                                <span class="nav-text">亮度</span>
                             </button>
+                            <button class="nav-btn" id="fullscreen-btn" aria-pressed="false">
+                                <div class="nav-icon">
+                                    <i class="fas fa-expand"></i>
+                                </div>
+                                <span class="nav-text">全屏</span>
+                            </button>
+                            <div class="nav-secondary-column">
+                                <button class="nav-btn" id="settings-btn">
+                                    <div class="nav-icon">
+                                        <i class="fas fa-cog"></i>
+                                    </div>
+                                    <span class="nav-text">设置</span>
+                                </button>
+                                <button class="nav-btn" id="music-btn">
+                                    <div class="nav-icon">
+                                        <i class="fas fa-music"></i>
+                                    </div>
+                                    <span class="nav-text">音乐</span>
+                                </button>
+                            </div>
                         </nav>
                     </div>
                     <div class="dialogue-box">
@@ -3301,21 +5640,69 @@
                                     </button>
                                 </div>
                             </div>
-                            <div class="dialogue-controls">
-                                <button class="control-btn" id="prev-btn">
-                                    <i class="fas fa-chevron-left"></i>
-                                </button>
-                                <button class="control-btn" id="next-btn">
-                                    <i class="fas fa-chevron-right"></i>
-                                </button>
-                            </div>
+                            <div class="dialogue-controls"></div>
                         </div>
+                    </div>
+                    <div class="dialogue-nav-buttons">
+                        <button class="nav-control-btn" id="prev-btn">
+                            <i class="fas fa-chevron-left"></i>
+                        </button>
+                        <button class="nav-control-btn" id="next-btn">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <div id="bg-scroll-controls" class="bg-scroll-controls" style="display:none">
+                        <button id="bg-scroll-up" class="bg-scroll-btn" title="向上滚动背景">
+                            <i class="fas fa-chevron-up"></i>
+                        </button>
+                        <button id="bg-scroll-down" class="bg-scroll-btn" title="向下滚动背景">
+                            <i class="fas fa-chevron-down"></i>
+                        </button>
                     </div>
                 </div>
             </div>
         </main>
 
         <!-- 只保留设置菜单，删除其他所有UI菜单 -->
+        <div id="music-player-panel" class="music-player-panel">
+            <div class="music-player-header">
+                <div class="music-player-title">
+                    <h3>音乐播放器</h3>
+                    <span>仅播放当前所选歌单内的音乐</span>
+                </div>
+                <i class="fas fa-headphones-alt"></i>
+            </div>
+            <div class="music-section-label">歌单</div>
+            <div id="music-playlists" class="music-playlists"></div>
+            <div class="music-section-label">曲目</div>
+            <div id="music-track-list" class="music-track-list"></div>
+            <div id="music-empty-tip" class="music-empty-tip is-hidden">当前歌单暂无可播放音乐</div>
+            <div class="music-now-playing">
+                <div class="music-meta-label">当前歌单</div>
+                <div id="music-current-playlist" class="music-meta-value">未选择歌单</div>
+                <div class="music-meta-label" style="margin-top:10px;">当前播放</div>
+                <div id="music-current-track" class="music-meta-value">未选择音乐</div>
+            </div>
+            <div class="music-progress-group">
+                <div class="music-time-row">
+                    <span id="music-current-time">00:00</span>
+                    <span id="music-duration">00:00</span>
+                </div>
+                <input type="range" id="music-progress" class="modern-slider" min="0" max="0" value="0" step="1">
+            </div>
+            <div class="music-volume-group">
+                <div class="music-volume-row">
+                    <span>音量</span>
+                    <span><i class="fas fa-volume-up"></i></span>
+                </div>
+                <input type="range" id="music-volume" class="modern-slider" min="0" max="1" value="1" step="0.01">
+            </div>
+            <div class="music-control-row">
+                <button id="music-play-btn" class="music-control-btn"><i class="fas fa-play"></i><span>播放</span></button>
+                <button id="music-next-btn" class="music-control-btn"><i class="fas fa-forward"></i><span>下一首</span></button>
+                <button id="music-mode-btn" class="music-control-btn"><i class="fas fa-random"></i><span class="mode-label">顺序播放</span></button>
+            </div>
+        </div>
         <div id="settings-menu" class="settings-popover">
             <div class="settings-section">
                 <label>主题切换</label>
@@ -3329,6 +5716,23 @@
                     <button data-theme="glass" class="theme-btn" title="毛玻璃">
                         <i class="fas fa-layer-group"></i>
                     </button>
+                </div>
+                <div class="background-color-section">
+                    <label>舞台背景颜色</label>
+                    <div class="background-color-buttons">
+                        <button class="background-color-btn" data-bg-key="aurora">
+                            <span class="background-color-swatch" style="--swatch-color: #101828;"></span>
+                            <span class="background-color-label">暮蓝·靛青</span>
+                        </button>
+                        <button class="background-color-btn" data-bg-key="velvet">
+                            <span class="background-color-swatch" style="--swatch-color: #2b0f3a;"></span>
+                            <span class="background-color-label">绛紫·暮霞</span>
+                        </button>
+                        <button class="background-color-btn" data-bg-key="linen">
+                            <span class="background-color-swatch" style="--swatch-color: #f4ecd8;"></span>
+                            <span class="background-color-label">奶油·暖沙</span>
+                        </button>
+                    </div>
                 </div>
             </div>
             <div class="settings-section visual-effects-section">
@@ -3397,14 +5801,33 @@
                     <div class="setting-item">
                         <div class="setting-info">
                             <div class="setting-name">
-                                <i class="fas fa-volume-up"></i>
-                                背景音乐
+                                <i class="fas fa-compact-disc"></i>
+                                音乐盒 开启/关闭
                             </div>
-                            <div class="setting-description">控制游戏背景音乐的播放</div>
+                            <div class="setting-description">开启后显示音乐按钮，并可打开歌单播放器</div>
                         </div>
                         <div class="setting-control">
                             <label class="modern-toggle">
-                                <input type="checkbox" id="bgm-toggle" checked="checked">
+                                <input type="checkbox" id="musicbox-toggle" checked="checked">
+                                <div class="toggle-track">
+                                    <div class="toggle-thumb">
+                                        <i class="toggle-icon fas fa-check"></i>
+                                    </div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <div class="setting-info">
+                            <div class="setting-name">
+                                <i class="fas fa-history"></i>
+                                记忆回放/分享
+                            </div>
+                            <div class="setting-description">开启后可在界面左上角查看对话回放与分享</div>
+                        </div>
+                        <div class="setting-control">
+                            <label class="modern-toggle">
+                                <input type="checkbox" id="replay-toggle">
                                 <div class="toggle-track">
                                     <div class="toggle-thumb">
                                         <i class="toggle-icon fas fa-check"></i>
@@ -3508,9 +5931,64 @@
                 </div>
             </div>
         </div>
-    </div>
+        <div id="brightness-popover" class="brightness-popover">
+            <div class="brightness-section">
+                <label>调节模式</label>
+                <div class="brightness-mode-toggle">
+                    <button class="brightness-mode-btn active" data-mode="manual">手动</button>
+                    <button class="brightness-mode-btn" data-mode="auto">自动</button>
+                </div>
+            </div>
+            <div class="brightness-section" id="brightness-manual-section">
+                <label>背景亮度 <span class="brightness-slider-value" id="brightness-manual-value">30%</span></label>
+                <div class="brightness-slider-group">
+                    <span style="font-size:12px;color:var(--text-color-secondary,#aaa)">亮</span>
+                    <input type="range" id="brightness-manual-slider" class="brightness-slider" min="0" max="100" value="30" step="1">
+                    <span style="font-size:12px;color:var(--text-color-secondary,#aaa)">暗</span>
+                </div>
+            </div>
+            <div class="brightness-section" id="brightness-auto-section" style="display:none">
+                <label>亮度阈值 <span class="brightness-slider-value" id="brightness-threshold-value">150</span></label>
+                <div class="brightness-slider-group">
+                    <span style="font-size:12px;color:var(--text-color-secondary,#aaa)">0</span>
+                    <input type="range" id="brightness-threshold-slider" class="brightness-slider" min="0" max="255" value="150" step="1">
+                    <span style="font-size:12px;color:var(--text-color-secondary,#aaa)">255</span>
+                </div>
+                <div style="margin-top:10px;font-size:12px;color:var(--text-color-secondary,#aaa)">
+                    当前背景亮度：<span id="brightness-luminance-value" style="color:var(--text-color)">--</span>
+                    <span id="brightness-luminance-error" style="display:none;color:#ff6b6b;margin-left:8px"></span>
+                </div>
+            </div>
+        </div>
+        <div id="replay-panel" class="replay-panel">
+            <div class="replay-panel-header">
+                <div class="replay-panel-title">
+                    <i class="fas fa-book-open"></i>
+                    <span>记忆回放</span>
+                </div>
+                <div class="replay-panel-header-actions">
+                    <button class="replay-panel-share" id="replay-panel-share" title="分享">
+                        <i class="fas fa-share-alt"></i>
+                    </button>
+                    <button class="replay-panel-close" id="replay-panel-close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="replay-panel-content" id="replay-panel-content">
+                <div class="replay-empty">暂无对话记录</div>
+            </div>
+            <div class="replay-selection-bar is-hidden" id="replay-selection-bar">
+                <button class="replay-selection-btn select-all" id="replay-select-all-btn">全选</button>
+                <button class="replay-selection-btn confirm" id="replay-confirm-btn">对话导出</button>
+                <button class="replay-selection-btn confirm" id="replay-scene-confirm-btn" style="background:var(--primary-color,#0a84ff);color:#fff">附图导出</button>
+                <button class="replay-selection-btn cancel" id="replay-cancel-btn">取消</button>
+            </div>
+                    </div>
+        </div>
 </body>
 
 
 
-    
+
+
