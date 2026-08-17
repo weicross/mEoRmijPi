@@ -841,7 +841,7 @@
                         console.warn('⚠️ BGM名称为空，跳过播放')
                 }
                 convertBGMNameToUrl(e) {
-                    return `https://pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing//${encodeURIComponent(e)}`
+                    return `https://pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing/${encodeURIComponent(e)}`
                 }
                 async handleBackground(e) {
                     console.log('🖼️ 切换背景:', e);
@@ -1449,7 +1449,7 @@
                 dataManager;
                 uiController;
                 llmrpParser;
-                musicBaseUrl = 'https://republica21.cc.cd/beijing/';
+                musicBaseUrl = 'https://pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing/';
                 musicPlaylists = [{
                     name: '测试',
                     tracks: ['Hillsong Young & Free - Wake (Live).mp3', 'Avicii - The Nights.mp3', 'Em Beihold - Numb Little Bug.mp3', 'Avicii - Waiting For Love.mp3']
@@ -2439,7 +2439,7 @@
                       , l = c.getContext('2d');
                     c.width = Math.max(i, 640);
                     const d = window.brightnessManager?.currentBackground || this.llmrpParser?.currentBackground || '';
-                    const h = d ? d.replace('republica21.cc.cd/beijing/','pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing/') : '';
+                    const h = d ? d.replace('republica21.cc.cd/beijing/','pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing') : '';
                     const p = e => new Promise((t, a) => {
                         const n = new Image;
                         n.crossOrigin = 'anonymous',
