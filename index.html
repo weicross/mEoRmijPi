@@ -130,7 +130,7 @@
                 async analyzeBrightness(e) {
                     if (this.cache.has(e))
                         return this.cache.get(e);
-                    const o = e.replace('qianyedoufu.dpdns.org', 'pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev');
+                    const o = e.replace('https://republica21.cc.cd/beijing/', 'https://pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing/');
                     try {
                         const t = new Image;
                         t.crossOrigin = 'anonymous';
@@ -841,7 +841,7 @@
                         console.warn('⚠️ BGM名称为空，跳过播放')
                 }
                 convertBGMNameToUrl(e) {
-                    return `https://pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev/${encodeURIComponent(e)}`
+                    return `https://pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing//${encodeURIComponent(e)}`
                 }
                 async handleBackground(e) {
                     console.log('🖼️ 切换背景:', e);
@@ -2456,7 +2456,7 @@
                     const f = t.querySelectorAll('.character-sprite.dynamic');
                     const m = [];
                     f.forEach(e => {
-                        const t = e.src.replace('qianyedoufu.dpdns.org', 'pub-a4bd6db4d58146baae34ef804cf68ff0.r2.dev')
+                        const t = e.src.replace('https://republica21.cc.cd/beijing/', 'https://pub-0831c0459a95483ea361fa075dc0db7b.r2.dev/beijing/')
                           , n = e.getBoundingClientRect();
                         m.push(p(t).then(t => ({
                             img: t,
