@@ -823,13 +823,6 @@
                     }
                 }
                 async handleBGM(e) {
-                    // +++ 新增：拦截判断 +++
-                    if (window.bgmAutoplayEnabled === false) {
-                        console.log('🔇 BGM自动播放已关闭，记录但不自动播放:', e);
-                        if (e && e.trim()) this.currentBGM = e.trim();
-                        return;
-                    }
-                    
                     if (e && e.trim())
                         try {
                             const t = this.convertBGMNameToUrl(e.trim());
@@ -1485,7 +1478,6 @@
                     this.llmrpParser = e
                 }
                 initialize() {
-                    this.initBgmAutoplayState(), 
                     this.setupNavigationEvents(),
                     this.setupDialogueEvents(),
                     this.setupSettingsEvents(),
@@ -1530,7 +1522,7 @@
                         e.stopPropagation();
                         const t = $('#settings-menu');
                         t.toggleClass('active'),
-                        t.hasClass('active') && (this.initBgmAutoplayState(), this.initBreathingToggleState(),
+                        t.hasClass('active') && (this.initBreathingToggleState(),
                         this.initTextSettingsState(),
                         this.initMusicBoxSettingsState(),
                         this.initKeyboardShortcutsState(),
@@ -1639,7 +1631,6 @@
                     $('#breathing-toggle').off('change.settings'),
                     $('#text-animation-type, #text-speed-slider, #font-size-slider').off('change.settings input.settings'),
                     $('#musicbox-toggle').off('change.settings'),
-                    $('#bgm-autoplay-toggle').off('change.settings'), 
                     $('#keyboard-shortcuts-toggle').off('change.settings'),
                     $('#fullscreen-toggle').off('change.settings'),
                     $('#replay-toggle').off('change.settings'),
@@ -1698,12 +1689,6 @@
                         const t = $(e.currentTarget).is(':checked');
                         await this.setMusicBoxEnabled(t),
                         console.log(`🎵 音乐盒${t ? '开启' : '关闭'}完成`)
-                    }
-                    ),
-                    $('#bgm-autoplay-toggle').on('change.settings', e => {
-                        const t = $(e.currentTarget).is(':checked');
-                        this.setBgmAutoplaySetting(t);
-                        console.log('🎵 BGM自动播放已' + (t ? '开启' : '关闭'));
                     }
                     ),
                     $('#music-play-btn').on('click.musicPlayer', e => {
@@ -1914,8 +1899,6 @@
                         a.setFontFamily("'Noto Sans SC', sans-serif")),
                         $('#musicbox-toggle').prop('checked', !0),
                         this.setMusicBoxEnabled(!0),
-                        $('#bgm-autoplay-toggle').prop('checked', !0),
-                        this.setBgmAutoplaySetting(!0),
                         this.playMode = 'sequence',
                         this.activePlaylistIndex = 0,
                         this.currentTrackIndex = 0,
@@ -1975,26 +1958,6 @@
                             return 'true' === e
                     } catch {}
                     return !0
-                }
-                getBgmAutoplaySetting() {
-                    try {
-                        const e = localStorage.getItem('iswp_bgm_autoplay');
-                        if (null !== e) return 'true' === e;
-                    } catch {}
-                    return !0; 
-                }
-                setBgmAutoplaySetting(e) {
-                    try {
-                        localStorage.setItem('iswp_bgm_autoplay', e.toString());
-                    } catch (e) {
-                        console.warn('保存 BGM 自动播放设置失败', e);
-                    }
-                    window.bgmAutoplayEnabled = e;
-                }
-                initBgmAutoplayState() {
-                    const e = this.getBgmAutoplaySetting();
-                    $('#bgm-autoplay-toggle').prop('checked', e);
-                    window.bgmAutoplayEnabled = e;
                 }
                 getSavedPlaylistIndex() {
                     try {
@@ -5846,25 +5809,6 @@
                         <div class="setting-control">
                             <label class="modern-toggle">
                                 <input type="checkbox" id="musicbox-toggle" checked="checked">
-                                <div class="toggle-track">
-                                    <div class="toggle-thumb">
-                                        <i class="toggle-icon fas fa-check"></i>
-                                    </div>
-                                </div>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="setting-item">
-                        <div class="setting-info">
-                            <div class="setting-name">
-                                <i class="fas fa-play-circle"></i>
-                                BGM 自动播放
-                            </div>
-                            <div class="setting-description">允许剧情指令自动切换和播放背景音乐</div>
-                        </div>
-                        <div class="setting-control">
-                            <label class="modern-toggle">
-                                <input type="checkbox" id="bgm-autoplay-toggle" checked="checked">
                                 <div class="toggle-track">
                                     <div class="toggle-thumb">
                                         <i class="toggle-icon fas fa-check"></i>
