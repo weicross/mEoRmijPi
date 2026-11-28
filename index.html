@@ -3009,9 +3009,16 @@
             box-sizing: border-box
         }
 
+        /* [内嵌适配] html / body 不再锁定视口高度。
+           酒馆助手用 body.scrollHeight 反推消息 iframe 高度（adjust_iframe_height.js），
+           这里一旦写死 100vh / min-height:100vh，就会和 iframe 高度互相引用并卡死：
+           iframe 高度 ← body.scrollHeight ← 100vh ← iframe 高度。 */
         html {
-            height: 100%;
+            height: auto;
+            min-height: 0;
             background: var(--app-background, #101828);
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
         }
 
         body {
@@ -3020,8 +3027,8 @@
             color: var(--text-color);
             overflow: hidden;
             width: 100%;
-            height: 100%;
-            min-height: 100vh;
+            height: auto;
+            min-height: 0;
             transition: background .5s ease,color .5s ease
         }
 
@@ -3043,14 +3050,17 @@
             --blur-intensity: 30px
         }
 
+        /* [内嵌适配] 容器查询上下文：app = 整块消息框，用来决定浮层形态 */
         #app-container {
             display: flex;
             flex-direction: column;
             width: 100%;
-            min-height: 100vh;
+            height: auto;
+            min-height: 0;
             position: relative;
             background-color: var(--app-background, #101828);
-            transition: background-color .3s ease
+            transition: background-color .3s ease;
+            container: app / inline-size
         }
 
         #app-container.modal-active>#content-area {
@@ -3060,8 +3070,12 @@
         }
 
 /* === 视觉小说部分开始 === */
+/* [内嵌适配] 舞台尺寸只由「可用宽度」推导，绝不依赖 vh。
+   这样 body.scrollHeight 就等于舞台真实高度，酒馆助手能把 iframe 精确收紧到舞台大小，
+   既不会撑满整屏，也不会被裁切，所以不再需要「先全屏看完再退出来」。
+   container: frame -> 供 #view-novel 查询；container: stage -> 供舞台内部 UI 查询。 */
 #content-area {
-    flex: 1;
+    flex: 1 1 auto;
     position: relative;
     overflow: visible;
     transition: all .4s cubic-bezier(0.25,0.46,0.45,0.94);
@@ -3069,22 +3083,30 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: clamp(28px, 5.5vw, 76px);
+    min-height: 0;
+    padding: clamp(6px, 1.8cqw, 30px);
+    container: frame / inline-size;
 }
 
 #view-novel {
+    --vn-pad: clamp(8px, 1.5cqw, 18px);
+    --vn-dlg-reserve: 34%;
+    --vn-ratio: 16 / 9;
     position: relative;
-    width: min(100vw, calc(92vh * 16 / 9), 1730px);
-    aspect-ratio: 16 / 9;
-    max-height: 92vh;
-    border-radius: 32px;
+    width: 100%;
+    max-width: var(--vn-stage-max, 1040px);
+    aspect-ratio: var(--vn-ratio);
+    min-height: 160px;
+    max-height: none;
+    border-radius: clamp(10px, 2cqw, 28px);
     overflow: hidden;
     background-color: var(--stage-fallback-bg, #101828);
     background-size: cover;
     background-repeat: no-repeat;
     background-position: center center;
-    box-shadow: 0 30px 80px rgba(0,0,0,0.55);
+    box-shadow: 0 clamp(6px, 1.8cqw, 22px) clamp(18px, 5.5cqw, 62px) rgba(0,0,0,0.5);
     isolation: isolate;
+    container: stage / size;
 }
 
 .background-overlay {
@@ -3111,26 +3133,28 @@
             transition: transform .3s ease
         }
 
+        /* [内嵌适配] 立绘区域底边跟随对话框实际高度（--vn-dlg-reserve 由运行时测量写入） */
         .character-layer {
             position: absolute;
-            top: clamp(20px, 3vh, 32px);
-            left: clamp(20px, 3vw, 32px);
-            right: clamp(20px, 3vw, 32px);
-            bottom: clamp(120px, 8vh, 180px);
+            top: clamp(8px, 2cqh, 32px);
+            left: clamp(8px, 2cqw, 32px);
+            right: clamp(8px, 2cqw, 32px);
+            bottom: var(--vn-dlg-reserve, 34%);
             width: auto;
             height: auto;
             z-index: 2;
             display: flex;
             justify-content: center;
             align-items: flex-end;
+            pointer-events: none;
         }
 
         .cg-layer {
             position: absolute;
-            top: clamp(40px, 5vh, 72px);
-            left: clamp(48px, 5vw, 96px);
-            right: clamp(48px, 5vw, 96px);
-            bottom: clamp(160px, 12vh, 240px);
+            top: clamp(8px, 3cqh, 56px);
+            left: clamp(8px, 3cqw, 76px);
+            right: clamp(8px, 3cqw, 76px);
+            bottom: calc(var(--vn-dlg-reserve, 34%) + clamp(4px, 1cqh, 12px));
             z-index: 4;
             opacity: 0;
             visibility: hidden;
@@ -3333,26 +3357,8 @@
             transform: scale(0.95);
         }
 
-        @media (max-width: 768px) {
-            .cg-layer {
-                top: clamp(16px, 3vh, 40px);
-                bottom: clamp(100px, 10vh, 180px);
-                padding: clamp(4px, 1vw, 14px);
-                border-radius: 16px;
-            }
-
-            .cg-layer .cg-image {
-                border-radius: 16px;
-                box-shadow: 0 10px 36px rgba(0,0,0,0.45);
-            }
-
-            .cg-close-btn {
-                width: 42px;
-                height: 42px;
-                top: 6px;
-                right: 6px;
-            }
-        }
+        /* [内嵌适配] 原 @media (max-width:768px) 的 .cg-layer / .cg-image / .cg-close-btn
+           已合并到文件末尾的容器查询块（按舞台尺寸而不是设备尺寸生效）。 */
 
         body.cg-fullscreen-open {
             overflow: hidden;
@@ -3577,19 +3583,20 @@
             }
         }
 
+        /* [内嵌适配] 对话框：宽度/内距/圆角全部由舞台宽度推导 */
         .dialogue-box {
             position: absolute;
-            bottom: 20px;
+            bottom: var(--vn-pad, 14px);
             left: 50%;
             transform: translateX(-50%);
-            width: calc(100% - 40px);
+            width: calc(100% - 2 * var(--vn-pad, 14px));
             max-width: 1000px;
             z-index: 5;
             background: var(--ui-bg-heavy);
             backdrop-filter: blur(var(--blur-intensity));
             -webkit-backdrop-filter: blur(var(--blur-intensity));
-            border-radius: 20px;
-            padding: 24px;
+            border-radius: clamp(10px, 1.4cqw, 20px);
+            padding: clamp(10px, 1.5cqw, 22px);
             transition: background-color .5s ease,border-color .5s ease;
             box-shadow: 0 8px 32px var(--shadow-color-medium);
             border: 1px solid var(--ui-border-color);
@@ -3597,19 +3604,19 @@
         }
 
         .character-name {
-            font-size: 16px;
+            font-size: clamp(13px, 2.6cqw, 16px);
             font-weight: 600;
             color: var(--primary-color);
-            margin-bottom: 12px;
-            padding-bottom: 8px;
+            margin-bottom: clamp(4px, 0.9cqh, 12px);
+            padding-bottom: clamp(3px, 0.7cqh, 8px);
             border-bottom: 2px solid var(--primary-color-light)
         }
 
         .dialogue-text {
-            font-size: 16px;
+            font-size: clamp(13px, 2.6cqw, 16px);
             line-height: 1.6;
             color: var(--text-color);
-            margin-bottom: 16px
+            margin-bottom: clamp(4px, 1cqh, 16px)
         }
 
         .dialogue-controls {
@@ -4055,8 +4062,8 @@
             justify-content: flex-end;
             align-items: center;
             position: absolute;
-            top: clamp(20px, 3vh, 48px);
-            right: clamp(16px, 3vw, 48px);
+            top: var(--vn-pad, 14px);
+            right: var(--vn-pad, 14px);
             padding: 0;
             border-radius: 999px;
             background: transparent;
@@ -4146,17 +4153,8 @@
             display: none;
         }
 
-        @media (max-width: 768px) {
-            .nav-btn {
-                width: 40px;
-                height: 40px;
-            }
-
-            .nav-icon {
-                width: 28px;
-                height: 28px;
-            }
-        }
+        /* [内嵌适配] 原 @media (max-width:768px) 的 .nav-btn / .nav-icon 尺寸
+           已合并到文件末尾的容器查询块。 */
 
         .ui-layer {
             position: absolute;
@@ -4218,33 +4216,9 @@
             transform: translateY(0) scale(1)
         }
 
-        @media (max-width: 768px) {
-            .settings-popover,
-            .music-player-panel {
-                position:fixed;
-                top: 50%;
-                left: 50%;
-                right: auto;
-                transform: translate(-50%,-50%) scale(0.95);
-                width: calc(100vw - 40px);
-                max-width: 400px;
-                max-height: calc(100vh - 80px)
-            }
-
-            .settings-popover.active,
-            .music-player-panel.active {
-                transform: translate(-50%,-50%) scale(1)
-            }
-        }
-
-        @media (max-width: 480px) {
-            .settings-popover {
-                width:calc(100vw - 20px);
-                padding: 16px;
-                border-radius: 12px;
-                max-height: calc(100vh - 60px)
-            }
-        }
+        /* [内嵌适配] 原 @media (max-width:768px/480px) 的 .settings-popover /
+           .music-player-panel / .brightness-popover 弹层规则，已合并到文件末尾的
+           容器查询块（改成贴合消息框的底部抽屉形态）。 */
 
         .settings-section {
             margin-bottom: 16px
@@ -4399,20 +4373,8 @@
             cursor: not-allowed
         }
 
-        @media (max-width: 480px) {
-            .visual-effects-section .setting-item {
-                flex-direction:column;
-                align-items: flex-start;
-                gap: 8px;
-                padding: 10px
-            }
-
-            .visual-effects-section .setting-item .setting-control {
-                width: 100%;
-                display: flex;
-                justify-content: flex-end
-            }
-        }
+        /* [内嵌适配] 原 @media (max-width:480px) 的 .setting-item 竖排规则
+           已合并到文件末尾的容器查询块。 */
 
         .visual-effects-section .setting-item .setting-info {
             flex: 1
@@ -4971,17 +4933,18 @@
 
 .dialogue-nav-buttons {
     position: absolute;
-    bottom: 24px;
-    right: 20px;
+    /* [内嵌适配] 收到对话框内部右下角，避免窄屏时压住正文 */
+    bottom: calc(var(--vn-pad, 14px) + clamp(6px, 1.2cqh, 10px));
+    right: calc(var(--vn-pad, 14px) + clamp(6px, 1.2cqw, 12px));
     display: flex;
-    gap: 8px;
+    gap: clamp(4px, 1cqw, 8px);
     z-index: 11;
     pointer-events: auto;
 }
 
 .nav-control-btn {
-    width: 42px;
-    height: 42px;
+    width: clamp(30px, 7.2cqw, 42px);
+    height: clamp(30px, 7.2cqw, 42px);
     border: none;
     border-radius: 50%;
     background: rgba(0,0,0,0.45);
@@ -5013,127 +4976,62 @@
 }
 
 .nav-control-btn i {
-    font-size: 18px;
+    font-size: clamp(13px, 3cqw, 18px);
 }
 
-@media (max-height: 600px) and (orientation: landscape) {
-    #content-area {
-        align-items: flex-start;
-        padding: clamp(2px, 1vw, 8px);
-    }
-
-    #view-novel {
-        overflow: visible;
-        margin-top: 0;
-    }
-
+/* [内嵌适配] 原 @media (max-height:600px) and (orientation:landscape) 整块替换。
+   「设备横屏」在消息 iframe 里没有意义（iframe 往往是又宽又矮），
+   因此改为按「舞台自身高度」触发的容器查询，命中条件与真实可视区域一致。 */
+@container stage (max-height: 360px) {
     .dialogue-box {
-        bottom: auto;
-        top: calc(100% - 58px);
-        max-height: calc(8vh + 58px);
-        width: calc(100% - 120px);
-        max-width: 660px;
-        padding: 5px 12px;
-        border-radius: 12px 12px 0 0;
+        padding: clamp(6px, 1.2cqh, 10px) clamp(10px, 2cqw, 16px);
+        border-radius: 12px;
     }
 
-    #speaker-name {
+    .character-name {
         margin-bottom: 2px;
         padding-bottom: 2px;
-        font-size: 12px;
+        font-size: clamp(12px, 2.4cqw, 14px);
         border-bottom-width: 1px;
     }
 
     #dialogue-content {
-        max-height: calc(8vh + 58px - 35px);
-        font-size: 13px;
-        line-height: 1.5;
+        max-height: 3.2em;
+        line-height: 1.45;
         margin-bottom: 2px;
     }
 
     .dialogue-bottom-controls {
-        margin-top: 0;
-    }
-
-    .dialogue-nav-buttons {
-        bottom: 80px;
-        right: auto;
-        left: 0;
-        right: 0;
-        justify-content: space-between;
-        padding: 0 8px;
-        pointer-events: none;
+        margin-top: 2px;
+        min-height: 0;
     }
 
     .nav-control-btn {
-        width: 48px;
-        height: 48px;
-        pointer-events: auto;
         background: rgba(0,0,0,0.55);
     }
 
-    .nav-control-btn i {
-        font-size: 22px;
-    }
-
-    .character-layer {
-        bottom: clamp(60px, 8vh, 100px);
-    }
-
     .cg-layer {
-        top: clamp(8px, 2vh, 28px);
-        bottom: clamp(60px, 10vh, 120px);
-        padding: clamp(4px, 1vw, 12px);
-        border-radius: 14px;
+        padding: clamp(4px, 1cqw, 10px);
+        border-radius: 12px;
     }
 
     .cg-layer .cg-image {
-        border-radius: 14px;
+        border-radius: 12px;
         box-shadow: 0 8px 28px rgba(0,0,0,0.45);
     }
 
     .cg-close-btn {
-        width: 40px;
-        height: 40px;
-        top: 4px;
-        right: 4px;
-    }
-
-    .music-player-panel {
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        right: auto;
-        transform: translate(-50%, -50%) scale(0.95);
-        width: calc(100vw - 40px);
-        max-width: 400px;
-        max-height: calc(100vh - 40px);
-    }
-
-    .music-player-panel.active {
-        transform: translate(-50%, -50%) scale(1);
-    }
-
-    .settings-popover {
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        right: auto;
-        transform: translate(-50%, -50%) scale(0.95);
-        width: calc(100vw - 40px);
-        max-width: 400px;
-        max-height: calc(100vh - 40px);
-    }
-
-    .settings-popover.active {
-        transform: translate(-50%, -50%) scale(1);
+        width: 34px;
+        height: 34px;
+        top: 3px;
+        right: 3px;
     }
 }
 
         .replay-btn-container {
             position: absolute;
-            top: clamp(20px, 3vh, 48px);
-            left: clamp(16px, 3vw, 48px);
+            top: var(--vn-pad, 14px);
+            left: var(--vn-pad, 14px);
             z-index: 12;
             pointer-events: auto;
         }
@@ -5389,18 +5287,9 @@
             border-color: var(--primary-color);
         }
 
-        @media (max-width: 768px) {
-            .replay-panel {
-                width: calc(100vw - 40px);
-                max-height: calc(100vh - 80px);
-            }
-
-            .replay-btn-container {
-                top: clamp(14px, 2.5vh, 40px);
-                left: clamp(10px, 2vw, 32px);
-            }
-        }
-}
+        /* [内嵌适配] 原 @media (max-width:768px){ .replay-panel{...} .replay-btn-container{...} }
+           已移除：设备宽度并不能代表消息框宽度，改由文件末尾的容器查询统一接管。
+           同时删除了原文件此处多余的一个孤立右花括号（它会打断后续 CSS 解析）。 */
 
         #bg-brightness-overlay {
             position: absolute;
@@ -5508,19 +5397,477 @@
             color: var(--text-color);
         }
 
-        @media (max-width: 768px) {
-            .brightness-popover {
-                position: fixed;
-                top: 50%;
-                left: 50%;
-                right: auto;
-                transform: translate(-50%,-50%) scale(.95);
-                width: calc(100vw - 40px);
-                max-width: 300px;
+        /* [内嵌适配] 原 @media (max-width:768px) 的 .brightness-popover 弹层规则
+           已合并到文件末尾的容器查询块。 */
+
+
+        /* ==========================================================================
+           内嵌 / 移动端 适配层  v1.0
+           --------------------------------------------------------------------------
+           设计约定（改这条链路时请看这里）：
+           1. 尺寸唯一基准 = 消息框宽度。全篇不出现 vh / 100vw 作为布局高度来源。
+              → body.scrollHeight 恒等于舞台真实高度，酒馆助手可精确收紧 iframe。
+           2. 容器查询分两级：
+                frame  = #content-area   → 决定 #view-novel 的画幅与最大宽
+                stage  = #view-novel     → 决定舞台内部 UI 的密度
+                app    = #app-container  → 决定弹层形态（抽屉 / 浮窗）
+              设备宽度（@media max-width）只用于 pointer / 动效偏好等真实设备特征。
+           3. 所有可点击目标 ≥ 32px，触控设备 ≥ 40px；文字用 clamp 跟随画幅。
+           ========================================================================== */
+
+        /* ---------- 1. 画幅与最大宽：随容器宽度分档 ----------
+           想统一改画幅，只改 #view-novel 上的 --vn-ratio 这一处即可。 */
+        @container frame (min-width: 1024px) {
+            #view-novel {
+                max-width: min(1400px, 100%)
+            }
+        }
+
+        @container frame (max-width: 900px) {
+            #view-novel {
+                --vn-ratio: 16 / 10
+            }
+        }
+
+        @container frame (max-width: 620px) {
+            #view-novel {
+                --vn-ratio: 4 / 3
+            }
+        }
+
+        @container frame (max-width: 430px) {
+            #view-novel {
+                --vn-ratio: 4 / 5
+            }
+        }
+
+        /* ---------- 2. 舞台内 UI：窄屏压缩 ---------- */
+        #main-nav {
+            flex-wrap: nowrap;
+            min-width: 0
+        }
+
+        @container stage (max-width: 1000px) {
+            .nav-secondary-column {
+                flex-direction: row
             }
 
+            #main-nav {
+                gap: clamp(2px, 0.7cqw, 8px)
+            }
+
+            .nav-btn {
+                width: clamp(30px, 6.4cqw, 48px);
+                height: clamp(30px, 6.4cqw, 48px)
+            }
+
+            .nav-icon {
+                width: 76%;
+                height: 76%
+            }
+
+            .nav-icon i {
+                font-size: clamp(12px, 3.2cqw, 18px)
+            }
+
+            .bg-scroll-controls {
+                right: clamp(2px, 0.8cqw, 10px);
+                gap: 4px
+            }
+
+            .bg-scroll-btn {
+                width: clamp(24px, 5.6cqw, 34px);
+                height: clamp(24px, 5.6cqw, 34px);
+                font-size: clamp(10px, 2.4cqw, 13px)
+            }
+
+            .cg-close-btn {
+                width: clamp(26px, 7cqw, 40px);
+                height: clamp(26px, 7cqw, 40px)
+            }
+
+            .cg-close-btn i {
+                font-size: clamp(11px, 3cqw, 15px)
+            }
+
+            .character-container {
+                padding: clamp(4px, 1.4cqw, 40px);
+                gap: clamp(4px, 1.2cqw, 28px)
+            }
+        }
+
+        @container stage (max-width: 430px) {
+            .nav-btn {
+                width: 30px;
+                height: 30px
+            }
+
+            .nav-icon i {
+                font-size: 12px
+            }
+
+            .top-header-container {
+                gap: 0
+            }
+        }
+
+        /* ---------- 3. 对话框页脚：给 prev/next 让出位置，避免压住正文与输入框 ---------- */
+        .dialogue-bottom-controls {
+            padding-right: clamp(70px, 16cqw, 104px);
+            min-height: clamp(30px, 7.2cqw, 42px);
+            margin-top: clamp(4px, 1.1cqh, 16px)
+        }
+
+        .player-choice-input .choice-input-controls {
+            padding: clamp(4px, 1cqh, 8px) clamp(8px, 1.6cqw, 12px)
+        }
+
+        .player-choice-input .choice-input-controls #choice-text-input {
+            min-width: 0;
+            font-size: clamp(13px, 2.8cqw, 14px)
+        }
+
+        /* ---------- 4. 对话选项（原文件完全没有样式，这里补齐） ---------- */
+        /* 出现选项时放宽正文高度上限，否则 3 个选项会被 6.5em 的正文高度截断；
+           不支持 :has() 的旧浏览器会退回 6.5em + 内部滚动，不影响功能。 */
+        #dialogue-content:has(.dialogue-choices) {
+            max-height: min(52cqh, 24em)
+        }
+
+        .dialogue-choices {
+            display: flex;
+            flex-direction: column;
+            gap: clamp(5px, 1.2cqh, 12px);
+            margin: 2px 0
+        }
+
+        .dialogue-choice-item {
+            margin: 0;
+            padding: 0
+        }
+
+        .dialogue-choice-btn {
+            display: flex;
+            align-items: center;
+            gap: clamp(6px, 1.4cqw, 12px);
+            width: 100%;
+            padding: clamp(6px, 1.3cqh, 12px) clamp(9px, 1.8cqw, 16px);
+            background: var(--ui-bg);
+            border: 1px solid var(--ui-border-color);
+            border-radius: clamp(8px, 1.2cqw, 12px);
+            color: var(--text-color);
+            cursor: pointer;
+            transition: background .2s ease, border-color .2s ease, transform .2s ease
+        }
+
+        .dialogue-choice-btn:hover {
+            border-color: var(--primary-color);
+            background: var(--primary-color-light)
+        }
+
+        .dialogue-choice-btn:active {
+            transform: scale(.995)
+        }
+
+        .dialogue-choice-btn .choice-text {
+            flex: 1 1 auto;
+            min-width: 0;
+            font-size: inherit;
+            line-height: 1.5;
+            text-align: left;
+            word-break: break-word;
+            overflow-wrap: anywhere
+        }
+
+        .dialogue-choice-btn .choice-quick-send-btn {
+            flex: 0 0 auto;
+            width: clamp(28px, 6cqw, 32px);
+            height: clamp(28px, 6cqw, 32px);
+            border: 1px solid var(--ui-border-color);
+            border-radius: 8px;
+            background: rgba(0,0,0,0);
+            color: var(--primary-color);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background .2s ease, color .2s ease
+        }
+
+        .dialogue-choice-btn .choice-quick-send-btn:hover {
+            background: var(--primary-color);
+            color: #fff
+        }
+
+        .dialogue-choice-btn .choice-quick-send-btn.disabled,
+        .dialogue-choice-btn .choice-quick-send-btn:disabled {
+            opacity: .35;
+            cursor: not-allowed
+        }
+
+        .dialogue-choice-btn .choice-quick-send-btn i {
+            font-size: clamp(11px, 2.6cqw, 13px)
+        }
+
+        .dialogue-choice-btn.history-choice {
+            opacity: .62
+        }
+
+        .dialogue-choice-btn.history-choice .choice-quick-send-btn {
+            display: none
+        }
+
+        /* ---------- 5. 弹层改成「贴合消息框」的抽屉，永不超出可见区域 ---------- */
+        /* 大尺寸下的浮层定位（stage 之外的锚定形态）保持原样，这里只加上限，
+           避免 100vh 在矮消息框里被算成很矮的高度而把面板压扁。
+           注意：这条必须写在下面的容器查询之前，否则会盖掉抽屉形态的 max-height。 */
+        .settings-popover,
+        .music-player-panel,
+        .brightness-popover {
+            max-height: min(calc(100vh - 90px), 640px)
+        }
+
+        @container app (max-width: 900px) {
+            .settings-popover,
+            .music-player-panel,
+            .brightness-popover {
+                position: fixed;
+                top: 8px;
+                right: 8px;
+                bottom: 8px;
+                left: 8px;
+                width: auto;
+                min-width: 0;
+                max-width: none;
+                max-height: none;
+                padding: clamp(12px, 2.6cqw, 20px);
+                border-radius: 14px;
+                transform: translateY(6px) scale(.99);
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-y;
+                z-index: 1000
+            }
+
+            .settings-popover.active,
+            .music-player-panel.active,
             .brightness-popover.active {
-                transform: translate(-50%,-50%) scale(1);
+                transform: translateY(0) scale(1)
+            }
+
+            /* 设置面板在窄框里底部留出安全区 */
+            .settings-popover {
+                padding-bottom: calc(clamp(12px, 2.6cqw, 20px) + env(safe-area-inset-bottom, 0px))
+            }
+
+            .setting-item,
+            .visual-effects-section .setting-item {
+                gap: 8px;
+                padding: 10px
+            }
+
+            .replay-panel {
+                position: fixed;
+                top: 8px;
+                right: 8px;
+                bottom: 8px;
+                left: 8px;
+                width: auto;
+                max-width: none;
+                max-height: none;
+                transform: translateY(6px) scale(.99);
+                border-radius: 14px;
+                z-index: 2000
+            }
+
+            .replay-panel.active {
+                transform: translateY(0) scale(1)
+            }
+
+            .replay-panel-header {
+                padding: 12px 14px
+            }
+
+            .replay-panel-content {
+                padding: 12px 14px
+            }
+
+            .replay-selection-bar {
+                flex-wrap: wrap;
+                gap: 8px;
+                padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px))
+            }
+
+            .replay-selection-btn {
+                flex: 1 1 auto;
+                min-width: 0;
+                padding: 9px 12px;
+                font-size: 13px;
+                white-space: nowrap
+            }
+
+            .replay-entry {
+                margin-bottom: 10px;
+                padding: 10px 12px
+            }
+
+            .dialogue-hide-popup {
+                position: fixed;
+                top: 8px;
+                right: 8px;
+                bottom: 8px;
+                left: 8px;
+                width: auto;
+                max-width: none;
+                max-height: none;
+                transform: none;
+                padding: clamp(12px, 2.6cqw, 16px);
+                border-radius: 14px;
+                overflow-y: auto;
+                overscroll-behavior: contain
+            }
+
+            .dialogue-hide-option {
+                padding: 12px 8px;
+                min-height: 44px
+            }
+
+            /* 注意：.cg-fullscreen-overlay 是由脚本 append 到 <body> 上的，
+               不是 #app-container 的后代，所以它的规则不能写在这个 @container 里，
+               见下面的 @media (max-width:900px) 块。 */
+        }
+
+        /* CG 全屏遮罩挂在 body 上，只能按「消息框视口」来收紧：
+           iframe 内的 @media 宽度就是 iframe 自己的宽度，等价于消息框宽度。 */
+        @media (max-width: 900px) {
+            .cg-fullscreen-overlay {
+                padding: clamp(8px, 2vw, 20px)
+            }
+
+            .cg-fullscreen-overlay .cg-fullscreen-image {
+                border-radius: 16px;
+                margin: 8px auto
+            }
+
+            .cg-fullscreen-controls {
+                top: 8px;
+                right: 8px;
+                gap: 8px
+            }
+
+            .cg-fullscreen-btn {
+                width: 38px;
+                height: 38px
+            }
+        }
+
+        @container app (max-width: 420px) {
+            .visual-effects-section .setting-item {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 8px;
+                padding: 10px
+            }
+
+            .visual-effects-section .setting-item .setting-control {
+                width: 100%;
+                display: flex;
+                justify-content: flex-end
+            }
+
+            .theme-buttons-container,
+            .background-color-buttons {
+                gap: 8px
+            }
+
+            .theme-btn {
+                width: 100%;
+                height: 44px
+            }
+
+            .music-player-title h3 {
+                font-size: 15px
+            }
+
+            .music-control-row {
+                gap: 8px
+            }
+
+            .music-control-btn {
+                padding: 9px 6px;
+                font-size: 12px
+            }
+        }
+
+        /* ---------- 6. 触控设备 ---------- */
+        @media (pointer: coarse) {
+            #app-container {
+                -webkit-tap-highlight-color: transparent
+            }
+
+            #app-container button,
+            #app-container [role="button"],
+            #app-container label {
+                touch-action: manipulation
+            }
+
+            .nav-btn,
+            .nav-control-btn,
+            .bg-scroll-btn,
+            .control-btn,
+            .cg-close-btn,
+            .replay-panel-close,
+            .replay-panel-share,
+            .dialogue-choice-btn .choice-quick-send-btn {
+                min-width: 34px;
+                min-height: 34px
+            }
+
+            .nav-btn:active,
+            .nav-control-btn:active {
+                background: rgba(255,255,255,0.18)
+            }
+
+            /* 触屏没有 hover，取消所有位移型 hover，避免点击后残留“抬起”状态 */
+            .nav-btn:hover,
+            .nav-control-btn:hover,
+            .control-btn:hover,
+            .theme-btn:hover,
+            .background-color-btn:hover,
+            .music-playlist-btn:hover,
+            .music-track-item:hover,
+            .music-control-btn:hover,
+            .replay-panel-close:hover,
+            .replay-panel-share:hover,
+            .cg-close-btn:hover {
+                transform: none
+            }
+
+            .control-btn:hover {
+                color: var(--text-color)
+            }
+
+            /* iOS 聚焦时 < 16px 会自动放大页面，这里统一顶到 16px */
+            #choice-text-input,
+            .modern-select,
+            #font-selector {
+                font-size: 16px
+            }
+
+            /* 立绘不再拦截手势，方便拖动长背景 */
+            .character-sprite {
+                pointer-events: none
+            }
+        }
+
+        /* ---------- 7. 动效偏好 ---------- */
+        @media (prefers-reduced-motion: reduce) {
+            #view-novel *,
+            .cg-fullscreen-overlay * {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important
             }
         }
 </style>
@@ -5987,6 +6334,296 @@
                     </div>
         </div>
 </body>
+
+<script>
+/* ==========================================================================
+   内嵌 / 移动端 适配运行时  v1.0
+   --------------------------------------------------------------------------
+   这里只做「测量 + 补缺陷」，不改动剧情解析、立绘、音乐等原有逻辑。
+   全部绑定可重复执行（幂等），DOM 被酒馆重建后再次调用也不会重复叠加。
+   ========================================================================== */
+(function () {
+    'use strict';
+
+    var W = window;
+    var D = document;
+    var started = false;
+
+    function q(sel, root) { return (root || D).querySelector(sel); }
+    function qa(sel, root) { return Array.prototype.slice.call((root || D).querySelectorAll(sel)); }
+
+    /* ---------------------------------------------------------------------
+       1. 立绘区底边跟随对话框实际高度
+       —— 对话框有边框、内距、名字行、页脚，高度随文字长度变化；
+          用固定百分比会让立绘和对话框重叠。这里实测后写回 CSS 变量。
+       --------------------------------------------------------------------- */
+    var stageEl = null;
+    var dlgEl = null;
+    var syncRaf = 0;
+
+    function syncDialogueReserve() {
+        if (!stageEl || !dlgEl) { return; }
+        var sr = stageEl.getBoundingClientRect();
+        var dr = dlgEl.getBoundingClientRect();
+        if (sr.height < 2 || dr.height < 1) { return; }
+        var reserve = Math.max(0, Math.round((sr.bottom - dr.top) * 10) / 10);
+        stageEl.style.setProperty('--vn-dlg-reserve', reserve + 'px');
+    }
+
+    function scheduleSync() {
+        if (syncRaf) { return; }
+        syncRaf = W.requestAnimationFrame(function () {
+            syncRaf = 0;
+            syncDialogueReserve();
+        });
+    }
+
+    /* ---------------------------------------------------------------------
+       2. 舞台尺寸变化后重算长图背景的平移量
+       —— 画幅会按容器宽度在 16:9 / 16:10 / 4:3 / 4:5 之间切换，
+          原来算好的 translateY(px) 会失配，这里按等比重新折算。
+       --------------------------------------------------------------------- */
+    var panGeom = null;
+
+    function refreshBackgroundPan() {
+        try {
+            var st = q('#view-novel');
+            var img = q('#bg-image');
+            if (!st || !img) { return; }
+            var iw = img.naturalWidth;
+            var ih = img.naturalHeight;
+            var w = st.clientWidth;
+            var h = st.clientHeight;
+            if (!iw || !ih || !w || !h) { return; }
+            if (img.style.display === 'none') {
+                panGeom = { w: w, h: h, iw: iw, ih: ih };
+                return;
+            }
+            var ratio = iw / ih;
+            var overflow = Math.max(0, w / ratio - h);
+            var percent = 50;
+            if (panGeom && panGeom.iw === iw && panGeom.ih === ih) {
+                var oldOverflow = Math.max(0, panGeom.w / ratio - panGeom.h);
+                var m = /translateY\((-?[0-9.]+(?:e[-+]?\d+)?)px\)/i.exec(img.style.transform || '');
+                if (oldOverflow > 0 && m) {
+                    percent = Math.min(100, Math.max(0, (-parseFloat(m[1]) / oldOverflow) * 100));
+                }
+            }
+            panGeom = { w: w, h: h, iw: iw, ih: ih };
+            img.style.transition = 'transform .3s ease';
+            if (overflow <= 0) {
+                img.style.transform = '';
+                return;
+            }
+            img.style.transform = 'translateY(' + (-(overflow * percent / 100)).toFixed(2) + 'px)';
+        } catch (e) { /* 静默失败：背景位置不对不影响阅读 */ }
+    }
+
+    /* ---------------------------------------------------------------------
+       3. 触屏手势：长图背景上下拖动 + 左右轻扫翻页
+       --------------------------------------------------------------------- */
+    function bindTouchGestures() {
+        var st = q('#view-novel');
+        if (!st || st.dataset.vnTouchBound === '1') { return; }
+        st.dataset.vnTouchBound = '1';
+
+        var BLOCK = '.ui-layer, .character-layer, .cg-layer, .cg-card, button, input, ' +
+                    '.dialogue-box, .replay-btn-container, #bg-scroll-controls';
+
+        var mode = '';        // 'pan' | 'swipe' | ''
+        var blocked = true;   // 起点落在控件上时不参与手势
+        var startX = 0, startY = 0, startTop = 0, dx = 0, dy = 0;
+
+        function readTranslateY() {
+            var img = q('#bg-image');
+            var m = /translateY\((-?[0-9.]+(?:e[-+]?\d+)?)px\)/i.exec((img && img.style.transform) || '');
+            return m ? parseFloat(m[1]) : 0;
+        }
+
+        function overflowPx() {
+            var img = q('#bg-image');
+            if (!img || !img.naturalWidth || !img.naturalHeight) { return 0; }
+            return Math.max(0, st.clientWidth / (img.naturalWidth / img.naturalHeight) - st.clientHeight);
+        }
+
+        st.addEventListener('touchstart', function (ev) {
+            blocked = true;
+            mode = '';
+            if (ev.touches.length !== 1) { return; }
+            if (ev.target.closest && ev.target.closest(BLOCK)) { return; }
+            blocked = false;
+            startX = ev.touches[0].clientX;
+            startY = ev.touches[0].clientY;
+            startTop = readTranslateY();
+            dx = dy = 0;
+        }, { passive: true });
+
+        st.addEventListener('touchmove', function (ev) {
+            if (blocked || ev.touches.length !== 1) { return; }
+            dx = ev.touches[0].clientX - startX;
+            dy = ev.touches[0].clientY - startY;
+            if (!mode) {
+                if (Math.abs(dx) < 8 && Math.abs(dy) < 8) { return; }
+                var canPan = st.classList.contains('bg-tall-mode') && overflowPx() > 0;
+                if (canPan && Math.abs(dy) >= Math.abs(dx)) {
+                    mode = 'pan';
+                } else if (!canPan || Math.abs(dx) > Math.abs(dy) * 1.6) {
+                    mode = 'swipe';
+                } else {
+                    mode = 'pan';
+                }
+            }
+            if (mode === 'pan') {
+                var of = overflowPx();
+                if (of <= 0) { return; }
+                if (ev.cancelable) { ev.preventDefault(); }
+                var next = Math.min(0, Math.max(-of, startTop + (ev.touches[0].clientY - startY)));
+                var img = q('#bg-image');
+                if (img) {
+                    img.style.transition = 'none';
+                    img.style.transform = 'translateY(' + next.toFixed(2) + 'px)';
+                    panGeom = {
+                        w: st.clientWidth,
+                        h: st.clientHeight,
+                        iw: img.naturalWidth,
+                        ih: img.naturalHeight
+                    };
+                }
+            }
+        }, { passive: false });
+
+        st.addEventListener('touchend', function () {
+            if (!blocked && mode === 'swipe') {
+                if (dx <= -48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    W.jQuery && W.jQuery('#next-btn').trigger('click');
+                } else if (dx >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    W.jQuery && W.jQuery('#prev-btn').trigger('click');
+                }
+            }
+            mode = '';
+            var img = q('#bg-image');
+            if (img) { img.style.transition = 'transform .3s ease'; }
+        }, { passive: true });
+
+        st.addEventListener('touchcancel', function () { mode = ''; }, { passive: true });
+    }
+
+    /* ---------------------------------------------------------------------
+       4. 补缺陷：亮度按钮原本被误绑在 toggleFullscreen().then() 里，
+          不点一次全屏就永远打不开「亮度」面板。
+       --------------------------------------------------------------------- */
+    function bindBrightnessButton() {
+        var $ = W.jQuery;
+        if (!$) { return; }
+        var $btn = $('#brightness-btn');
+        if (!$btn.length) { return; }
+        $btn.off('click.vnBrightness').on('click.vnBrightness', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var $pop = $('#brightness-popover');
+            var willOpen = !$pop.hasClass('active');
+            $pop.toggleClass('active', willOpen);
+            if (willOpen && W.brightnessManager && W.brightnessManager.updateUI) {
+                try { W.brightnessManager.updateUI(); } catch (err) {}
+            }
+            var anyOpen = $('#settings-menu').hasClass('active') ||
+                          $('#music-player-panel').hasClass('active') ||
+                          $('#replay-panel').hasClass('active') ||
+                          $pop.hasClass('active');
+            $('#app-container').toggleClass('modal-active', anyOpen);
+        });
+    }
+
+    /* ---------------------------------------------------------------------
+       5. 全屏不可用时的友好提示（酒馆助手的 iframe 未必给 allow="fullscreen"）
+       --------------------------------------------------------------------- */
+    function bindFullscreenHint() {
+        if (D.documentElement.dataset.vnFsHint === '1') { return; }
+        D.documentElement.dataset.vnFsHint = '1';
+        D.addEventListener('fullscreenerror', function () {
+            if (W.toastr) {
+                W.toastr.info('当前环境不允许全屏；界面已按消息框自适应，不点全屏也能完整阅读。', '提示', { timeOut: 4000 });
+            }
+        });
+    }
+
+    /* ---------------------------------------------------------------------
+       6. 启动：等原型逻辑（jQuery + brightnessManager）就绪后再接管
+       --------------------------------------------------------------------- */
+    function boot() {
+        if (started) { return; }
+        stageEl = q('#view-novel');
+        dlgEl = q('.dialogue-box');
+        if (!stageEl || !dlgEl) { return; }
+
+        started = true;
+
+        syncDialogueReserve();
+        refreshBackgroundPan();
+        bindBrightnessButton();
+        bindFullscreenHint();
+        bindTouchGestures();
+
+        // 对话框尺寸 / 文字变化
+        if (W.ResizeObserver) {
+            var roDlg = new ResizeObserver(scheduleSync);
+            roDlg.observe(dlgEl);
+            var content = q('#dialogue-content');
+            if (content) { roDlg.observe(content); }
+            stageEl.__vnDlgRO = roDlg;
+
+            var roStage = new ResizeObserver(function () {
+                scheduleSync();
+                refreshBackgroundPan();
+            });
+            roStage.observe(stageEl);
+            stageEl.__vnStageRO = roStage;
+        }
+
+        // 剧情解析会重写对话内容（打字机逐字追加），用 MutationObserver 兜底
+        var content = q('#dialogue-content');
+        if (content && W.MutationObserver) {
+            var mo = new MutationObserver(scheduleSync);
+            mo.observe(content, { childList: true, characterData: true, subtree: true });
+            stageEl.__vnDlgMO = mo;
+        }
+
+        W.jQuery && W.jQuery(W).off('resize.vnAdapt').on('resize.vnAdapt', function () {
+            scheduleSync();
+            refreshBackgroundPan();
+        });
+
+        W.addEventListener('orientationchange', function () {
+            setTimeout(function () { scheduleSync(); refreshBackgroundPan(); }, 220);
+        }, { passive: true });
+
+        // 楼层切换 / 重新解析后重新绑定（幂等）
+        W.addEventListener('pagehide', function () {
+            stageEl && stageEl.__vnDlgRO && stageEl.__vnDlgRO.disconnect();
+            stageEl && stageEl.__vnStageRO && stageEl.__vnStageRO.disconnect();
+            stageEl && stageEl.__vnDlgMO && stageEl.__vnDlgMO.disconnect();
+        });
+
+        if (W.console) { console.log('[vn-adapt] 内嵌适配运行时已就绪'); }
+    }
+
+    function waitForApp() {
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries += 1;
+            var ready = W.jQuery && q('#view-novel') && q('.dialogue-box') &&
+                        (W.brightnessManager || tries > 25);
+            if (ready || tries > 120) {
+                clearInterval(timer);
+                boot();
+            }
+        }, 80);
+    }
+
+    waitForApp();
+})();
+</script>
+
 
 
 
