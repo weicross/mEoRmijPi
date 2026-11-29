@@ -505,8 +505,12 @@
                     if (0 === t.length)
                         return void console.error('❌ character-container 容器不存在！');
                     console.log('🏗️ 创建角色元素:', e.name, '图片:', e.spriteUrl);
-                    const a = $(`\n      <img id="${e.elementId}"\n           class="character-sprite dynamic"\n           src="${e.spriteUrl}"\n           alt="${e.name}"\n           style="opacity: 0;" />\n    `);
+                    /* [动效] 不再写死内联 opacity:0 —— 那会和入场关键帧抢 opacity，
+                       导致前 300ms 只有位移没有淡入。改为全部交给 .entering 的动画。 */
+                    const a = $(`\n      <img id="${e.elementId}"\n           class="character-sprite dynamic"\n           src="${e.spriteUrl}"\n           alt="${e.name}" />\n    `);
                     a.addClass('entering'),
+                    /* [动效] 多角色同屏时错峰入场：第 2、3 个依次延迟，避免一起从下方冒上来 */
+                    this.applyEnterDelay(a),
                     a.on('load', () => {
                         console.log('✅ 角色图片加载成功:', e.spriteUrl)
                     }
@@ -518,14 +522,56 @@
                     n.length > 0 ? a.insertBefore(n) : t.append(a),
                     console.log('📦 角色元素已添加到DOM:', e.elementId)
                 }
+                /* [动效] 读一个 CSS 变量（带兜底），用于让 JS 的等待和 CSS 的时长保持同一份配置 */
+                animVar(e, t) {
+                    try {
+                        const a = document.querySelector('#app-container') || document.body;
+                        const n = parseFloat(getComputedStyle(a).getPropertyValue(e));
+                        return Number.isFinite(n) ? n : (t || 0)
+                    } catch (a) {
+                        return t || 0
+                    }
+                }
+                /* [动效] 错峰延迟：按当前已入场角色数 × --vn-stagger 写进行内变量 */
+                applyEnterDelay(e) {
+                    try {
+                        const t = Math.max(0, this.stage.findIndex(a => a.elementId === e.attr('id')));
+                        const a = Math.min(t, 3) * this.animVar('--vn-stagger', 90);
+                        e[0].style.setProperty('--vn-enter-delay', `${a}ms`)
+                    } catch (t) {}
+                }
+                /* [动效] 等动画真正结束（animationend + 超时兜底），替代写死的 sleep */
+                waitAnimation(e, t) {
+                    return new Promise(a => {
+                        const n = e && e.jquery ? e[0] : e;
+                        if (!n)
+                            return void a();
+                        let s = !1;
+                        const i = () => {
+                            s || (s = !0,
+                            n.removeEventListener('animationend', o),
+                            a())
+                        }
+                          , o = e => {
+                            e.target === n && i()
+                        }
+                        ;
+                        n.addEventListener('animationend', o),
+                        setTimeout(i, t || 1200)
+                    }
+                    )
+                }
                 async playEntryAnimation(e) {
                     const t = $(`#${e.elementId}`);
-                    0 !== t.length ? (console.log('🎬 开始入场动画:', e.name),
-                    t.addClass('entering'),
-                    await this.sleep(300),
-                    t.removeClass('entering'),
-                    t.css('opacity', '1'),
-                    console.log('✨ 入场动画完成:', e.name)) : console.error('❌ 角色元素不存在:', e.elementId)
+                    if (0 === t.length)
+                        return void console.error('❌ 角色元素不存在:', e.elementId);
+                    console.log('🎬 开始入场动画:', e.name);
+                    t.addClass('entering');
+                    /* 等 vnEnter 动画（含错峰延迟）跑完再摘 class，
+                       否则像原来那样 300ms 就摘，最后 300ms 会直接瞬移。 */
+                    await this.waitAnimation(t, 1600);
+                    t.removeClass('entering');
+                    console.log('✨ 入场动画完成:', e.name)
                 }
                 async moveToPosition(e, t) {
                     e.removeClass('pos-left pos-center pos-right pos-three-left pos-three-center pos-three-right').addClass(`pos-${t}`),
@@ -533,9 +579,12 @@
                 }
                 async removeCharacterFromDOM(e) {
                     const t = $(`#${e.elementId}`);
-                    t.length > 0 && (t.addClass('exiting'),
-                    await this.sleep(200),
-                    t.remove())
+                    if (t.length > 0) {
+                        t.addClass('exiting');
+                        /* 等 vnExit 跑完再删，原来只等 200ms，退场动画被砍一半 */
+                        await this.waitAnimation(t, 800);
+                        t.remove()
+                    }
                 }
                 getStageInfo() {
                     return {
@@ -561,8 +610,8 @@
                 async clearStage() {
                     if (0 !== this.stage.length) {
                         console.log('🧹 清空舞台，当前角色:', this.stage.map(e => e.name));
-                        for (const e of this.stage)
-                            await this.removeCharacterFromDOM(e);
+                        /* [动效] 退场改成并行等待，否则 N 个角色会串行累加退场时长 */
+                        await Promise.all(this.stage.map(e => this.removeCharacterFromDOM(e)));
                         this.stage = [],
                         this.characterIdCounter = 0,
                         this.animatingCharacters.clear(),
@@ -582,7 +631,10 @@
                     const s = $(`#${n.elementId}`);
                     if (s.length)
                         if (console.log(`🎭 执行${e}的${t}动作`),
-                        this.animatingCharacters.has(n.elementId))
+                        /* [动效] 原来这里只查 elementId，但 addCharacter 存的是角色名，
+                           等于这个"动画互斥"判断从来没生效过，入场没跑完就会叠上动作。
+                           两个键都查。 */
+                        this.animatingCharacters.has(n.elementId) || this.animatingCharacters.has(a) || s.hasClass('entering'))
                             console.log('⏳ 角色正在执行其他动画，跳过本次动作');
                         else {
                             this.animatingCharacters.add(n.elementId);
@@ -597,8 +649,17 @@
                                 case 'jump_down':
                                     this.executeJumpDownAction(s, n.elementId);
                                     break;
+                                /* [动效] 新增动作，全部沿用 [action|角色|类型] 写法 */
+                                case 'tilt':
+                                case 'nod':
+                                case 'recoil':
+                                case 'bounce':
+                                case 'zoom_in':
+                                case 'sigh':
+                                    this.executeClassAction(s, n.elementId, 'character-' + t.replace('_', '-'), t);
+                                    break;
                                 default:
-                                    console.warn('⚠️ 未知的动作类型:', t),
+                                    console.warn('⚠️ 未知的动作类型:', t, '| 支持 shake/jump_up/jump_down/tilt/nod/recoil/bounce/zoom_in/sigh'),
                                     this.animatingCharacters.delete(n.elementId)
                                 }
                             } catch (e) {
@@ -608,6 +669,22 @@
                         }
                     else
                         console.warn('⚠️ 角色元素不存在:', n.elementId)
+                }
+                /* [动效] 通用动作：加 class → 等 animationend → 摘 class。
+                   时长完全由 CSS 的 --vn-act-dur 决定，JS 不再猜数字。 */
+                executeClassAction(e, t, a, n) {
+                    console.log(`🎬 执行动作 ${n} → .${a}`);
+                    e.addClass(a),
+                    this.waitAnimation(e, 2200).then( () => {
+                        e.removeClass(a),
+                        this.animatingCharacters.delete(t),
+                        console.log(`✅ 动作完成 ${n}`)
+                    }
+                    ).catch( () => {
+                        e.removeClass(a),
+                        this.animatingCharacters.delete(t)
+                    }
+                    )
                 }
                 executeShakeAction(e, t) {
                     console.log('🫨 执行摇晃动作'),
@@ -1032,6 +1109,28 @@
                         this.applyDialogueHideMode(),
                         console.log('🎬 场景切换，隐藏对话框（切换模式）')
                     }
+                    this.playSceneVeil()
+                }
+                /* [动效] 场景切换薄幕：先瞬间压暗，再淡出，给换背景一个过渡节奏。
+                   用 ::after 伪元素实现，不新增 DOM；减弱动效时 --vn-veil-opacity 为 0。 */
+                playSceneVeil() {
+                    try {
+                        const e = document.getElementById('view-novel');
+                        if (!e)
+                            return;
+                        e.__vnVeilTimer && (clearTimeout(e.__vnVeilTimer),
+                        clearTimeout(e.__vnVeilEnd));
+                        e.classList.remove('scene-veil-out'),
+                        e.classList.add('scene-veil'),
+                        e.__vnVeilTimer = setTimeout( () => {
+                            e.classList.add('scene-veil-out'),
+                            e.__vnVeilEnd = setTimeout( () => {
+                                e.classList.remove('scene-veil', 'scene-veil-out')
+                            }
+                            , 420)
+                        }
+                        , 90)
+                    } catch (e) {}
                 }
                 handleCharacterDialogue(e) {
                     if (e.length < 3)
@@ -3461,8 +3560,10 @@
             pointer-events: auto
         }
 
+        /* [动效] 只过渡 transform / filter / opacity。
+           原来是 transition: all .4s，会把换位、呼吸、抖动、跳跃混在一条属性上互相打断。 */
         .character-sprite.dynamic {
-            transition: all .4s cubic-bezier(0.4,0,0.2,1);
+            transition: transform .52s cubic-bezier(.22,1,.36,1), filter .3s ease, opacity .3s ease;
             transform-origin: bottom center
         }
 
@@ -3502,48 +3603,20 @@
             transform: translateX(-50%) translateY(-30%)
         }
 
-        .character-sprite.dynamic.entering {
-            opacity: 0
-        }
+        /* [动效] 入场/退场改由文件末尾的「角色立绘动效系统 v2」统一定义。
+           这里删掉原来的 6 条 .entering.pos-* 与 .exiting：
+           - 6 条规则内容其实完全一样（transform 只差在 left，而 left 不在 transform 里），
+             所以只需要一条；
+           - 原来的动画 0.6s，但 JS 300ms 就把 .entering 摘掉，导致最后 300ms 直接瞬移，
+             这就是"立绘入场不顺滑"的主因；
+           - .breathing-* 规则写在后面且同权重，会在 100ms 后直接顶掉入场动画。 */
 
-        .character-sprite.dynamic.entering.pos-left {
-            transform: translateX(-50%) translateY(50px);
-            animation: enterFromBottomCenter .6s ease-out forwards
-        }
-
-        .character-sprite.dynamic.entering.pos-center {
-            transform: translateX(-50%) translateY(50px);
-            animation: enterFromBottomCenter .6s ease-out forwards
-        }
-
-        .character-sprite.dynamic.entering.pos-right {
-            transform: translateX(-50%) translateY(50px);
-            animation: enterFromBottomCenter .6s ease-out forwards
-        }
-
-        .character-sprite.dynamic.entering.pos-three-left {
-            transform: translateX(-50%) translateY(50px);
-            animation: enterFromBottomCenter .6s ease-out forwards
-        }
-
-        .character-sprite.dynamic.entering.pos-three-center {
-            transform: translateX(-50%) translateY(50px);
-            animation: enterFromBottomCenter .6s ease-out forwards
-        }
-
-        .character-sprite.dynamic.entering.pos-three-right {
-            transform: translateX(-50%) translateY(50px);
-            animation: enterFromBottomCenter .6s ease-out forwards
-        }
-
-        .character-sprite.dynamic.exiting {
-            animation: fadeOut .4s ease-in forwards
-        }
-
+        /* [动效] 补上基础位：原来只有 scale(.98)，会把 translateX(-50%) 一起顶掉，
+           换表情时立绘会“横向跳一下”。 */
         .character-sprite.dynamic.sprite-changing {
-            opacity: .3;
-            transform: scale(0.98);
-            transition: all .2s ease-out
+            opacity: .45;
+            transform: translateX(-50%) translateY(-30%) scale(0.988);
+            transition: opacity .18s ease-out, transform .18s ease-out
         }
 
         .character-sprite.dynamic.dimmed {
@@ -3561,29 +3634,11 @@
             display: none !important
         }
 
-        @keyframes enterFromBottomCenter {
-            from {
-                opacity: 0;
-                transform: translateX(-50%) translateY(50px)
-            }
+        /* [动效] enterFromBottomCenter / fadeOut 已被 vnEnter / vnExit 取代，
+           见文件末尾「角色立绘动效系统 v2」。 */
 
-            to {
-                opacity: 1;
-                transform: translateX(-50%) translateY(-30%)
-            }
-        }
-
-        @keyframes fadeOut {
-            from {
-                opacity: 1
-            }
-
-            to {
-                opacity: 0
-            }
-        }
-
-        /* [内嵌适配] 对话框：宽度/内距/圆角全部由舞台宽度推导 */
+        /* [对话框样式] 几何与配色全部走 --dlg-* token，
+           具体风格在文件末尾「对话框美化」一节按 data-vn-dlg 覆盖。 */
         .dialogue-box {
             position: absolute;
             bottom: var(--vn-pad, 14px);
@@ -3592,14 +3647,15 @@
             width: calc(100% - 2 * var(--vn-pad, 14px));
             max-width: 1000px;
             z-index: 5;
-            background: var(--ui-bg-heavy);
-            backdrop-filter: blur(var(--blur-intensity));
-            -webkit-backdrop-filter: blur(var(--blur-intensity));
-            border-radius: clamp(10px, 1.4cqw, 20px);
-            padding: clamp(10px, 1.5cqw, 22px);
-            transition: background-color .5s ease,border-color .5s ease;
-            box-shadow: 0 8px 32px var(--shadow-color-medium);
-            border: 1px solid var(--ui-border-color);
+            background: var(--dlg-bg, var(--ui-bg-heavy));
+            backdrop-filter: var(--dlg-blur, blur(var(--blur-intensity)));
+            -webkit-backdrop-filter: var(--dlg-blur, blur(var(--blur-intensity)));
+            border-radius: var(--dlg-radius, clamp(10px, 1.4cqw, 20px));
+            padding: var(--dlg-pad, clamp(10px, 1.5cqw, 22px));
+            font-family: var(--dlg-font, inherit);
+            transition: background-color .35s ease, border-color .35s ease, box-shadow .35s ease, border-radius .25s ease;
+            box-shadow: var(--dlg-shadow, 0 8px 32px var(--shadow-color-medium));
+            border: var(--dlg-border, 1px solid var(--ui-border-color));
             pointer-events: auto
         }
 
@@ -5631,7 +5687,10 @@
             .settings-popover,
             .music-player-panel,
             .brightness-popover {
-                position: fixed;
+                /* absolute 而不是 fixed：#app-container 是 position:relative，
+                   绝对定位稳定锚定到消息框；fixed 依赖 contain: layout 的隐式
+                   containing block，实测会跑到整个视口去。 */
+                position: absolute;
                 top: 8px;
                 right: 8px;
                 bottom: 8px;
@@ -5668,7 +5727,7 @@
             }
 
             .replay-panel {
-                position: fixed;
+                position: absolute;
                 top: 8px;
                 right: 8px;
                 bottom: 8px;
@@ -5713,7 +5772,7 @@
             }
 
             .dialogue-hide-popup {
-                position: fixed;
+                position: absolute;
                 top: 8px;
                 right: 8px;
                 bottom: 8px;
@@ -5870,6 +5929,802 @@
                 transition-duration: .01ms !important
             }
         }
+
+
+        /* ==========================================================================
+           角色立绘动效系统 v2
+           --------------------------------------------------------------------------
+           设计约定：
+           1. JS 只负责加/摘 class，并用 animationend 等待，不再硬编码 sleep。
+           2. 优先级（同一元素多条 animation 同时命中时）：
+                动作 .character-* (id + !important，写在最后)
+              > 入场 .entering    (id + !important)
+              > 呼吸 [class*=breathing-] (id 权重)
+              > .pos-* 基础 transform
+              入场盖过呼吸，是因为呼吸的 MutationObserver 会在入场 100ms 后
+              就给新立绘补上 .breathing-natural，不加 !important 会被当场顶掉。
+           3. 幅度/时长全部走 --vn-* 变量，由 data-vn-anim 三档覆盖。
+           4. 所有 keyframes 都带上 translateX(-50%) translateY(-30%) 基础位，
+              所以一条规则就能覆盖 left/center/right 所有站位。
+           ========================================================================== */
+
+        /* ---------- 7.1 强度档位（默认=标准） ---------- */
+        #app-container {
+            --vn-enter-y: 54px;
+            --vn-enter-scale: 1.03;
+            --vn-enter-dur: 620ms;
+            --vn-enter-ease: cubic-bezier(.16, 1, .3, 1);
+            --vn-exit-dur: 340ms;
+            --vn-stagger: 90ms;
+            --vn-breath-scale: 1.006;
+            --vn-breath-y: 1.6px;
+            --vn-breath-dur: 4.2s;
+            --vn-act-dur: 1;
+            --vn-veil-opacity: .55
+        }
+
+        #app-container[data-vn-anim="soft"] {
+            --vn-enter-y: 22px;
+            --vn-enter-scale: 1.012;
+            --vn-enter-dur: 420ms;
+            --vn-exit-dur: 260ms;
+            --vn-stagger: 0ms;
+            --vn-breath-scale: 1.002;
+            --vn-breath-y: 0.6px;
+            --vn-breath-dur: 5.6s;
+            --vn-act-dur: .85;
+            --vn-veil-opacity: .3
+        }
+
+        #app-container[data-vn-anim="rich"] {
+            --vn-enter-y: 84px;
+            --vn-enter-scale: 1.05;
+            --vn-enter-dur: 820ms;
+            --vn-exit-dur: 400ms;
+            --vn-stagger: 140ms;
+            --vn-breath-scale: 1.011;
+            --vn-breath-y: 2.4px;
+            --vn-breath-dur: 5s;
+            --vn-act-dur: 1.15;
+            --vn-veil-opacity: .68
+        }
+
+        /* ---------- 7.2 入场 ---------- */
+        #view-novel .character-sprite.dynamic.entering {
+            animation: vnEnter var(--vn-enter-dur, 620ms) var(--vn-enter-ease, cubic-bezier(.16,1,.3,1)) var(--vn-enter-delay, 0ms) both !important;
+            will-change: transform, opacity
+        }
+
+        @keyframes vnEnter {
+            0% {
+                opacity: 0;
+                transform: translateX(-50%) translateY(calc(-30% + var(--vn-enter-y, 54px))) scale(var(--vn-enter-scale, 1.03))
+            }
+
+            60% {
+                opacity: 1
+            }
+
+            82% {
+                opacity: 1;
+                transform: translateX(-50%) translateY(calc(-30% - 2px)) scale(.997)
+            }
+
+            100% {
+                opacity: 1;
+                transform: translateX(-50%) translateY(-30%) scale(1)
+            }
+        }
+
+        /* ---------- 7.3 退场 ---------- */
+        #view-novel .character-sprite.dynamic.exiting {
+            animation: vnExit var(--vn-exit-dur, 340ms) cubic-bezier(.4,0,.6,1) both !important;
+            pointer-events: none
+        }
+
+        @keyframes vnExit {
+            0% {
+                opacity: 1;
+                transform: translateX(-50%) translateY(-30%) scale(1)
+            }
+
+            100% {
+                opacity: 0;
+                transform: translateX(-50%) translateY(calc(-30% + 12px)) scale(.985)
+            }
+        }
+
+        /* ---------- 7.4 呼吸（原幅度只有 0.08%~0.15%，等于看不见） ---------- */
+        #view-novel .character-sprite.dynamic[class*="breathing-natural"],
+        #view-novel .character-sprite.dynamic[class*="breathing-rhythmic"],
+        #view-novel .character-sprite.dynamic[class*="breathing-sway"],
+        #view-novel .character-sprite.dynamic[class*="breathing-pulse"] {
+            animation: vnBreath var(--vn-breath-dur, 4.2s) cubic-bezier(.45,.05,.55,.95) infinite;
+            will-change: transform
+        }
+
+        @keyframes vnBreath {
+            0%, 100% {
+                transform: translateX(-50%) translateY(-30%) scale(1)
+            }
+
+            22% {
+                transform: translateX(-50%) translateY(calc(-30% - var(--vn-breath-y, 1.6px))) scale(var(--vn-breath-scale, 1.006))
+            }
+
+            56% {
+                transform: translateX(-50%) translateY(calc(-30% - var(--vn-breath-y, 1.6px) * .3)) scale(calc(var(--vn-breath-scale, 1.006) - .003))
+            }
+
+            80% {
+                transform: translateX(-50%) translateY(calc(-30% + var(--vn-breath-y, 1.6px) * .55)) scale(.998)
+            }
+        }
+
+        /* ---------- 7.5 动作：[action|角色|类型] ----------
+           必须用 animation 简写，不能用 animation-name 单写：
+           立绘同时带着 .breathing-* 时，呼吸那条简写把 iteration-count 设成了 infinite，
+           单写 animation-name 不会重置它，动作就会无限循环。
+           简写会把所有子属性归位，迭代次数固定为 1。 */
+        #view-novel .character-sprite.dynamic.character-tilt,
+        #view-novel .character-sprite.dynamic.character-nod,
+        #view-novel .character-sprite.dynamic.character-recoil,
+        #view-novel .character-sprite.dynamic.character-bounce,
+        #view-novel .character-sprite.dynamic.character-zoom-in,
+        #view-novel .character-sprite.dynamic.character-sigh {
+            pointer-events: none;
+            z-index: inherit
+        }
+
+        #view-novel .character-sprite.dynamic.character-tilt {
+            animation: vnTilt calc(700ms * var(--vn-act-dur, 1)) cubic-bezier(.3,0,.2,1) both !important
+        }
+
+        #view-novel .character-sprite.dynamic.character-nod {
+            animation: vnNod calc(560ms * var(--vn-act-dur, 1)) cubic-bezier(.3,0,.2,1) both !important
+        }
+
+        #view-novel .character-sprite.dynamic.character-recoil {
+            animation: vnRecoil calc(520ms * var(--vn-act-dur, 1)) cubic-bezier(.3,0,.2,1) both !important
+        }
+
+        #view-novel .character-sprite.dynamic.character-bounce {
+            animation: vnBounce calc(760ms * var(--vn-act-dur, 1)) cubic-bezier(.3,0,.2,1) both !important
+        }
+
+        #view-novel .character-sprite.dynamic.character-zoom-in {
+            animation: vnZoomIn calc(900ms * var(--vn-act-dur, 1)) cubic-bezier(.25,0,.3,1) both !important
+        }
+
+        #view-novel .character-sprite.dynamic.character-sigh {
+            animation: vnSigh calc(1000ms * var(--vn-act-dur, 1)) cubic-bezier(.4,0,.5,1) both !important
+        }
+
+        @keyframes vnTilt {
+            0%, 100% {
+                transform: translateX(-50%) translateY(-30%) rotate(0)
+            }
+
+            26% {
+                transform: translateX(-50%) translateY(-30%) rotate(-3.4deg)
+            }
+
+            58% {
+                transform: translateX(-50%) translateY(-30%) rotate(2.2deg)
+            }
+
+            82% {
+                transform: translateX(-50%) translateY(-30%) rotate(-.8deg)
+            }
+        }
+
+        @keyframes vnNod {
+            0%, 100% {
+                transform: translateX(-50%) translateY(-30%)
+            }
+
+            22% {
+                transform: translateX(-50%) translateY(calc(-30% + 7px))
+            }
+
+            46% {
+                transform: translateX(-50%) translateY(-30%)
+            }
+
+            68% {
+                transform: translateX(-50%) translateY(calc(-30% + 4px))
+            }
+        }
+
+        @keyframes vnRecoil {
+            0%, 100% {
+                transform: translateX(-50%) translateY(-30%) scale(1)
+            }
+
+            18% {
+                transform: translateX(calc(-50% - 10px)) translateY(calc(-30% - 4px)) scale(.994)
+            }
+
+            54% {
+                transform: translateX(calc(-50% + 3px)) translateY(-30%) scale(1)
+            }
+        }
+
+        @keyframes vnBounce {
+            0%, 100% {
+                transform: translateX(-50%) translateY(-30%)
+            }
+
+            16% {
+                transform: translateX(-50%) translateY(calc(-30% - 20px))
+            }
+
+            32% {
+                transform: translateX(-50%) translateY(-30%)
+            }
+
+            52% {
+                transform: translateX(-50%) translateY(calc(-30% - 10px))
+            }
+
+            66% {
+                transform: translateX(-50%) translateY(-30%)
+            }
+        }
+
+        @keyframes vnZoomIn {
+            0% {
+                transform: translateX(-50%) translateY(-30%) scale(1)
+            }
+
+            40% {
+                transform: translateX(-50%) translateY(-30%) scale(1.055)
+            }
+
+            72% {
+                transform: translateX(-50%) translateY(-30%) scale(1.048)
+            }
+
+            100% {
+                transform: translateX(-50%) translateY(-30%) scale(1)
+            }
+        }
+
+        @keyframes vnSigh {
+            0%, 100% {
+                transform: translateX(-50%) translateY(-30%) scaleY(1) rotate(0)
+            }
+
+            34% {
+                transform: translateX(-50%) translateY(calc(-30% + 8px)) scaleY(.985) rotate(-.6deg)
+            }
+
+            72% {
+                transform: translateX(-50%) translateY(calc(-30% + 5px)) scaleY(.99) rotate(-.3deg)
+            }
+        }
+
+        /* ---------- 7.6 CG 出现时立绘退到后面 ---------- */
+        #view-novel:has(.cg-layer.active) .character-sprite.dynamic {
+            filter: brightness(.55) saturate(.82);
+            opacity: .5;
+            transition: filter .35s ease, opacity .35s ease
+        }
+
+        /* ---------- 7.7 场景切换薄幕 ---------- */
+        #view-novel.scene-veil::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 9;
+            pointer-events: none;
+            background: var(--vn-veil-color, #05070d);
+            opacity: var(--vn-veil-opacity, .55);
+            transition: opacity .36s ease
+        }
+
+        #view-novel.scene-veil.scene-veil-out::after {
+            opacity: 0
+        }
+
+        /* ---------- 7.8 动效强度分段控件 ---------- */
+        .vn-anim-seg {
+            display: inline-flex;
+            padding: 3px;
+            gap: 2px;
+            border-radius: 10px;
+            background: var(--ui-bg);
+            border: 1px solid var(--ui-border-color)
+        }
+
+        .vn-anim-seg-btn {
+            min-width: 48px;
+            min-height: 30px;
+            padding: 6px 10px;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--text-color);
+            font-size: 13px;
+            font-family: inherit;
+            line-height: 1;
+            cursor: pointer;
+            transition: background .2s ease, color .2s ease, transform .15s ease
+        }
+
+        .vn-anim-seg-btn:hover {
+            background: rgba(255,255,255,.1)
+        }
+
+        .vn-anim-seg-btn[aria-pressed="true"] {
+            background: var(--primary-color);
+            color: #fff
+        }
+
+        .vn-anim-seg-btn:active {
+            transform: scale(.96)
+        }
+
+        /* ---------- 7.9 减弱动效时收回到最保守 ---------- */
+        @media (prefers-reduced-motion: reduce) {
+            #app-container {
+                --vn-enter-y: 0px;
+                --vn-enter-scale: 1;
+                --vn-stagger: 0ms;
+                --vn-breath-scale: 1;
+                --vn-breath-y: 0px;
+                --vn-act-dur: .01;
+                --vn-veil-opacity: 0
+            }
+
+            #view-novel .character-sprite.dynamic {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important
+            }
+        }
+
+
+        /* ==========================================================================
+           对话框美化（6 款）
+           --------------------------------------------------------------------------
+           实现方式：只改 --dlg-* token + 少量结构规则，不复制整套背景。
+           切换：#app-container[data-vn-dlg="glass|paper|film|neon|washi|ghost"]
+           文字颜色必须在 token 规则上带 !important —— 原文件里有
+           [data-theme=light] * / [data-theme=glass] * { color: ... !important }，
+           不带 !important 会被它整片覆盖掉。
+           ========================================================================== */
+
+        /* ---------- 默认（= 玻璃拟态），同时作为兜底 ---------- */
+        #app-container {
+            --dlg-bg: linear-gradient(180deg, rgba(28,31,40,.88), rgba(15,18,25,.93));
+            --dlg-blur: blur(18px) saturate(150%);
+            --dlg-border: 1px solid rgba(255,255,255,.10);
+            --dlg-radius: 16px;
+            --dlg-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(0,0,0,.46);
+            --dlg-pad: clamp(11px, 1.5cqw, 20px);
+            --dlg-font: inherit;
+            --dlg-name: #6fb2ff;
+            --dlg-text: #eef2f8
+        }
+
+        .dialogue-box .character-name {
+            color: var(--dlg-name, var(--primary-color)) !important
+        }
+
+        .dialogue-box .dialogue-text {
+            color: var(--dlg-text, var(--text-color)) !important
+        }
+
+        /* ---------- ① 玻璃拟态 ---------- */
+        #app-container[data-vn-dlg="glass"] .character-name {
+            position: relative;
+            padding-left: clamp(9px, 1.4cqw, 12px)
+        }
+
+        #app-container[data-vn-dlg="glass"] .character-name::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 2px;
+            bottom: 2px;
+            width: 3px;
+            border-radius: 2px;
+            background: var(--primary-color);
+            box-shadow: 0 0 8px var(--primary-color)
+        }
+
+        #app-container[data-vn-dlg="glass"] .vn-continue {
+            border-top-color: var(--dlg-name, #6fb2ff)
+        }
+
+        /* ---------- ② 纸页书卷 ---------- */
+        #app-container[data-vn-dlg="paper"] {
+            --dlg-bg: repeating-linear-gradient(0deg, rgba(150,120,80,.045) 0 1px, transparent 1px 4px), linear-gradient(180deg, #f8f1e3, #efe5d3);
+            --dlg-blur: none;
+            --dlg-border: 1px solid rgba(120,96,62,.34);
+            --dlg-radius: 7px;
+            --dlg-shadow: inset 5px 0 0 rgba(138,59,46,.5), inset 0 0 0 1px rgba(255,255,255,.6), 0 14px 30px rgba(46,30,14,.4);
+            --dlg-font: "Songti SC", "SimSun", "Kaiti SC", serif;
+            --dlg-name: #8a3b2e;
+            --dlg-text: #2d2822
+        }
+
+        #app-container[data-vn-dlg="paper"] .dialogue-box {
+            padding-left: clamp(15px, 2.2cqw, 22px)
+        }
+
+        #app-container[data-vn-dlg="paper"] .character-name {
+            letter-spacing: .12em;
+            border-bottom: 1px dashed rgba(138,59,46,.35)
+        }
+
+        #app-container[data-vn-dlg="paper"] .dialogue-text {
+            line-height: 1.85;
+            text-indent: 2em
+        }
+
+        #app-container[data-vn-dlg="paper"] #dialogue-content:has(.dialogue-choices) {
+            text-indent: 0
+        }
+
+        /* ---------- ③ 电影字幕 ---------- */
+        #app-container[data-vn-dlg="film"] {
+            --dlg-bg: linear-gradient(0deg, rgba(0,0,0,.94) 0%, rgba(0,0,0,.72) 46%, rgba(0,0,0,0) 100%);
+            --dlg-blur: blur(2px);
+            --dlg-border: none;
+            --dlg-radius: 0;
+            --dlg-shadow: none;
+            --dlg-name: #ffd27a;
+            --dlg-text: #ffffff
+        }
+
+        #app-container[data-vn-dlg="film"] .dialogue-box {
+            left: 0;
+            transform: none;
+            width: 100%;
+            max-width: none;
+            bottom: 0;
+            padding: clamp(22px, 3.4cqh, 42px) clamp(14px, 2.4cqw, 28px) clamp(10px, 1.6cqh, 16px)
+        }
+
+        #app-container[data-vn-dlg="film"] .character-name {
+            font-size: clamp(10px, 1.9cqw, 12px);
+            font-weight: 500;
+            letter-spacing: .32em;
+            border-bottom: 0;
+            padding-bottom: 0;
+            margin-bottom: clamp(3px, .6cqh, 8px)
+        }
+
+        #app-container[data-vn-dlg="film"] .dialogue-text {
+            font-size: clamp(13px, 2.7cqw, 15.5px);
+            line-height: 1.75;
+            text-shadow: 0 2px 10px rgba(0,0,0,.95)
+        }
+
+        /* 无面板风格让立绘踩到底，字幕压在身上，才是电影感 */
+        #app-container[data-vn-dlg="film"] .character-layer,
+        #app-container[data-vn-dlg="ghost"] .character-layer {
+            bottom: 0
+        }
+
+        /* ---------- ④ 霓虹终端 ---------- */
+        #app-container[data-vn-dlg="neon"] {
+            --dlg-bg: repeating-linear-gradient(0deg, rgba(110,255,240,.028) 0 1px, transparent 1px 4px), rgba(5,16,22,.85);
+            --dlg-blur: none;
+            --dlg-border: 1px solid rgba(94,240,226,.5);
+            --dlg-radius: 0;
+            --dlg-shadow: 0 0 0 1px rgba(94,240,226,.12), 0 0 22px rgba(94,240,226,.22), inset 0 0 26px rgba(94,240,226,.07);
+            --dlg-font: "Consolas", "Noto Sans Mono", monospace;
+            --dlg-name: #63f2df;
+            --dlg-text: #d6fffa
+        }
+
+        #app-container[data-vn-dlg="neon"] .dialogue-box {
+            clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px)
+        }
+
+        #app-container[data-vn-dlg="neon"] .character-name {
+            font-size: clamp(11px, 2.2cqw, 13px);
+            letter-spacing: .18em;
+            border-bottom-color: rgba(94,240,226,.35)
+        }
+
+        #app-container[data-vn-dlg="neon"] .character-name::before {
+            content: '▸ ';
+            opacity: .85
+        }
+
+        #app-container[data-vn-dlg="neon"] .dialogue-text {
+            text-shadow: 0 0 12px rgba(94,240,226,.32)
+        }
+
+        /* ---------- ⑤ 和纸朱印 ---------- */
+        #app-container[data-vn-dlg="washi"] {
+            --dlg-bg: radial-gradient(120% 140% at 90% 0%, rgba(190,165,120,.2), transparent 60%), linear-gradient(180deg, #f1e9da, #e6dcc8);
+            --dlg-blur: none;
+            --dlg-border: 1px solid rgba(88,68,46,.4);
+            --dlg-radius: 4px;
+            --dlg-shadow: inset 0 0 0 1px rgba(255,255,255,.55), inset 0 0 40px rgba(150,120,80,.12), 0 14px 34px rgba(30,20,8,.42);
+            --dlg-font: "Songti SC", "SimSun", serif;
+            --dlg-name: #fff8ee;
+            --dlg-text: #2f2a24
+        }
+
+        #app-container[data-vn-dlg="washi"] .character-name {
+            display: inline-block;
+            background: #a8342a;
+            font-size: clamp(11px, 2.1cqw, 13px);
+            letter-spacing: .24em;
+            padding: 3px 11px 3px 13px;
+            border-radius: 2px;
+            border-bottom: 0;
+            margin-bottom: clamp(6px, 1.1cqh, 10px);
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), 0 2px 6px rgba(120,40,30,.3)
+        }
+
+        #app-container[data-vn-dlg="washi"] .dialogue-text {
+            line-height: 1.95;
+            text-indent: 2em
+        }
+
+        #app-container[data-vn-dlg="washi"] #dialogue-content:has(.dialogue-choices) {
+            text-indent: 0
+        }
+
+        /* ---------- ⑥ 极简无框 ---------- */
+        #app-container[data-vn-dlg="ghost"] {
+            --dlg-bg: radial-gradient(120% 130% at 50% 100%, rgba(0,0,0,.62), rgba(0,0,0,0) 72%);
+            --dlg-blur: none;
+            --dlg-border: none;
+            --dlg-radius: 0;
+            --dlg-shadow: none;
+            --dlg-name: rgba(255,255,255,.58);
+            --dlg-text: #ffffff
+        }
+
+        #app-container[data-vn-dlg="ghost"] .dialogue-box {
+            padding: clamp(14px, 2.2cqh, 22px) clamp(14px, 2.2cqw, 20px) clamp(8px, 1.2cqh, 12px)
+        }
+
+        #app-container[data-vn-dlg="ghost"] .character-name {
+            font-size: clamp(10px, 2cqw, 11.5px);
+            font-weight: 500;
+            letter-spacing: .3em;
+            border-bottom: 1px solid rgba(255,255,255,.18)
+        }
+
+        #app-container[data-vn-dlg="ghost"] .dialogue-text {
+            line-height: 1.8;
+            text-shadow: 0 2px 12px rgba(0,0,0,.85)
+        }
+
+        /* ---------- 底部「继续」呼吸小三角 ---------- */
+        .vn-continue {
+            position: absolute;
+            left: 50%;
+            bottom: clamp(3px, .7cqh, 7px);
+            z-index: 2;
+            width: 0;
+            height: 0;
+            transform: translateX(-50%);
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-top: 6px solid var(--dlg-name, rgba(255,255,255,.75));
+            pointer-events: none;
+            opacity: .5;
+            animation: vnContinue 1.6s ease-in-out infinite
+        }
+
+        @keyframes vnContinue {
+            0%, 100% {
+                transform: translateX(-50%) translateY(0);
+                opacity: .22
+            }
+
+            50% {
+                transform: translateX(-50%) translateY(3px);
+                opacity: .85
+            }
+        }
+
+        /* 出现选项时不需要"继续"提示 */
+        .dialogue-box:has(.dialogue-choices) .vn-continue {
+            display: none
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .vn-continue {
+                animation: none;
+                transform: translateX(-50%);
+                opacity: .6
+            }
+        }
+
+        /* ---------- 设置面板：对话框样式色块 ---------- */
+        .vn-dlg-seg {
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            justify-content: flex-end
+        }
+
+        .vn-dlg-chip {
+            width: 32px;
+            height: 26px;
+            padding: 0;
+            border: 1px solid var(--ui-border-color);
+            border-radius: 7px;
+            background: transparent;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color .2s ease, transform .15s ease, box-shadow .2s ease
+        }
+
+        .vn-dlg-chip:hover {
+            transform: translateY(-1px)
+        }
+
+        .vn-dlg-chip:active {
+            transform: scale(.95)
+        }
+
+        .vn-dlg-chip[aria-pressed="true"] {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 2px var(--primary-color-light)
+        }
+
+        .vn-dlg-sw {
+            display: block;
+            width: 22px;
+            height: 16px;
+            border-radius: 4px
+        }
+
+        .sw-glass {
+            background: linear-gradient(180deg, #2b3040, #12151c);
+            border: 1px solid rgba(255,255,255,.24)
+        }
+
+        .sw-paper {
+            background: linear-gradient(180deg, #f8f1e3, #e9dfcc);
+            border-left: 3px solid #8a3b2e
+        }
+
+        .sw-film {
+            background: linear-gradient(0deg, #000 12%, rgba(0,0,0,.35) 62%, transparent)
+        }
+
+        .sw-neon {
+            background: #051016;
+            border: 1px solid #63f2df;
+            box-shadow: inset 0 0 6px rgba(99,242,223,.5)
+        }
+
+        .sw-washi {
+            background: linear-gradient(180deg, #f1e9da, #e2d7c0);
+            border: 1px solid rgba(88,68,46,.5)
+        }
+
+        .sw-ghost {
+            background: radial-gradient(circle at 50% 80%, rgba(0,0,0,.78), transparent 70%);
+            border: 1px dashed rgba(255,255,255,.3)
+        }
+
+
+        /* ==========================================================================
+           [修复] 全屏时撑满视口
+           --------------------------------------------------------------------------
+           #app-container 平时是 height:auto —— 这是消息内嵌必需的，
+           否则 body.scrollHeight ← 100vh ← iframe 高度 会互相引用卡死。
+           但全屏后 iframe 铺满屏幕，auto 高度撑不满，底部就会多出一条空带。
+           所以只在 :fullscreen 生效时才撑满，退出全屏立刻恢复 auto。
+           ========================================================================== */
+        html:fullscreen,
+        html:-webkit-full-screen {
+            height: 100% !important
+        }
+
+        html:fullscreen body,
+        html:-webkit-full-screen body {
+            height: 100% !important;
+            min-height: 0 !important
+        }
+
+        html:fullscreen #app-container,
+        html:-webkit-full-screen #app-container {
+            height: 100%;
+            min-height: 100%
+        }
+
+        html:fullscreen #content-area,
+        html:-webkit-full-screen #content-area {
+            min-height: 0
+        }
+
+        /* ==========================================================================
+           [修复] 面板关闭按钮
+           --------------------------------------------------------------------------
+           紧凑模式下四个面板是铺满消息框的抽屉，会把顶栏按钮盖住，
+           没有出口。这里给一个固定在容器右上角的关闭键。
+           ========================================================================== */
+        .vn-sheet-close {
+            /* 锚定 #app-container（position:relative），不用 fixed：
+               fixed 的 containing block 依赖 contain: layout，实测会脱出消息框。 */
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 2100;
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--ui-border-color);
+            border-radius: 50%;
+            background: rgba(28,32,44,.94);
+            color: var(--text-color);
+            font-size: 15px;
+            line-height: 1;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(0,0,0,.45);
+            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(8px);
+            transition: background .2s ease, transform .15s ease
+        }
+
+        /* × 号用纯 CSS 画，不依赖 Font Awesome ——
+           万一宿主没加载图标字体，关闭键就变成一个空圆圈，人是关不掉的。 */
+        .vn-sheet-close::before,
+        .vn-sheet-close::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 14px;
+            height: 2px;
+            border-radius: 2px;
+            background: currentColor
+        }
+
+        .vn-sheet-close::before {
+            transform: translate(-50%, -50%) rotate(45deg)
+        }
+
+        .vn-sheet-close::after {
+            transform: translate(-50%, -50%) rotate(-45deg)
+        }
+
+        .vn-sheet-close:hover {
+            background: rgba(40,44,56,.96);
+            transform: scale(1.06)
+        }
+
+        .vn-sheet-close:active {
+            transform: scale(.94)
+        }
+
+        .vn-sheet-close.is-hidden {
+            display: none
+        }
+
+        .vn-sheet-close:focus-visible {
+            outline: 2px solid var(--primary-color);
+            outline-offset: 2px
+        }
+
+        /* 抽屉形态给关闭键让出顶部空间，避免压住第一行内容 */
+        @container app (max-width: 900px) {
+            .settings-popover,
+            .music-player-panel,
+            .brightness-popover,
+            .dialogue-hide-popup {
+                padding-top: calc(clamp(12px, 2.6cqw, 20px) + 34px)
+            }
+        }
 </style>
 <body data-theme="dark">
     <div id="app-container">
@@ -5989,6 +6844,7 @@
                             </div>
                             <div class="dialogue-controls"></div>
                         </div>
+                        <div class="vn-continue" aria-hidden="true"></div>
                     </div>
                     <div class="dialogue-nav-buttons">
                         <button class="nav-control-btn" id="prev-btn">
@@ -6009,6 +6865,8 @@
                 </div>
             </div>
         </main>
+
+        <button type="button" class="vn-sheet-close is-hidden" id="vn-sheet-close" aria-label="关闭面板" title="关闭"></button>
 
         <!-- 只保留设置菜单，删除其他所有UI菜单 -->
         <div id="music-player-panel" class="music-player-panel">
@@ -6088,6 +6946,53 @@
                     <label class="section-title">视觉音效</label>
                 </div>
                 <div class="settings-options">
+                    <div class="setting-item">
+                        <div class="setting-info">
+                            <div class="setting-name">
+                                <i class="fas fa-wand-magic-sparkles"></i>
+                                立绘动效强度
+                            </div>
+                            <div class="setting-description">入场/退场/呼吸与动作的幅度。柔和更稳，丰富更有表现力</div>
+                        </div>
+                        <div class="setting-control">
+                            <div class="vn-anim-seg" id="vn-anim-seg" role="group" aria-label="立绘动效强度">
+                                <button type="button" class="vn-anim-seg-btn" data-vn-anim="soft">柔和</button>
+                                <button type="button" class="vn-anim-seg-btn" data-vn-anim="normal">标准</button>
+                                <button type="button" class="vn-anim-seg-btn" data-vn-anim="rich">丰富</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <div class="setting-info">
+                            <div class="setting-name">
+                                <i class="fas fa-comment-dots"></i>
+                                对话框样式
+                            </div>
+                            <div class="setting-description">六种面板风格，只影响对话框外观，不影响剧情</div>
+                        </div>
+                        <div class="setting-control">
+                            <div class="vn-dlg-seg" id="vn-dlg-seg" role="group" aria-label="对话框样式">
+                                <button type="button" class="vn-dlg-chip" data-vn-dlg-opt="glass" title="玻璃拟态" aria-label="玻璃拟态">
+                                    <span class="vn-dlg-sw sw-glass"></span>
+                                </button>
+                                <button type="button" class="vn-dlg-chip" data-vn-dlg-opt="paper" title="纸页书卷" aria-label="纸页书卷">
+                                    <span class="vn-dlg-sw sw-paper"></span>
+                                </button>
+                                <button type="button" class="vn-dlg-chip" data-vn-dlg-opt="film" title="电影字幕" aria-label="电影字幕">
+                                    <span class="vn-dlg-sw sw-film"></span>
+                                </button>
+                                <button type="button" class="vn-dlg-chip" data-vn-dlg-opt="neon" title="霓虹终端" aria-label="霓虹终端">
+                                    <span class="vn-dlg-sw sw-neon"></span>
+                                </button>
+                                <button type="button" class="vn-dlg-chip" data-vn-dlg-opt="washi" title="和纸朱印" aria-label="和纸朱印">
+                                    <span class="vn-dlg-sw sw-washi"></span>
+                                </button>
+                                <button type="button" class="vn-dlg-chip" data-vn-dlg-opt="ghost" title="极简无框" aria-label="极简无框">
+                                    <span class="vn-dlg-sw sw-ghost"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="setting-item">
                         <div class="setting-info">
                             <div class="setting-name">
@@ -6548,7 +7453,147 @@
     }
 
     /* ---------------------------------------------------------------------
-       6. 启动：等原型逻辑（jQuery + brightnessManager）就绪后再接管
+       6. 立绘动效强度：柔和 / 标准 / 丰富
+       —— 只写 #app-container[data-vn-anim]，所有幅度与时长都由 CSS 变量接管
+       --------------------------------------------------------------------- */
+    var ANIM_KEY = 'iswp_anim_intensity';
+    var ANIM_LEVELS = ['soft', 'normal', 'rich'];
+
+    function readAnimLevel() {
+        try {
+            var v = localStorage.getItem(ANIM_KEY);
+            if (ANIM_LEVELS.indexOf(v) >= 0) { return v; }
+        } catch (e) { /* 隐私模式下 localStorage 可能不可用 */ }
+        return 'normal';
+    }
+
+    function applyAnimLevel(level) {
+        if (ANIM_LEVELS.indexOf(level) < 0) { level = 'normal'; }
+        var app = q('#app-container');
+        if (app) { app.setAttribute('data-vn-anim', level); }
+        qa('.vn-anim-seg-btn').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', String(btn.getAttribute('data-vn-anim') === level));
+        });
+        try { localStorage.setItem(ANIM_KEY, level); } catch (e) {}
+    }
+
+    function bindAnimSeg() {
+        var seg = q('#vn-anim-seg');
+        if (!seg || seg.dataset.vnBound === '1') { return; }
+        seg.dataset.vnBound = '1';
+        seg.addEventListener('click', function (ev) {
+            var btn = ev.target.closest ? ev.target.closest('.vn-anim-seg-btn') : null;
+            if (!btn) { return; }
+            ev.preventDefault();
+            ev.stopPropagation();
+            applyAnimLevel(btn.getAttribute('data-vn-anim'));
+        });
+    }
+
+    /* ---------------------------------------------------------------------
+       7. 对话框样式：六款面板，只改 data-vn-dlg，配色与几何由 CSS token 接管
+       --------------------------------------------------------------------- */
+    var DLG_KEY = 'iswp_dialogue_style';
+    var DLG_STYLES = ['glass', 'paper', 'film', 'neon', 'washi', 'ghost'];
+
+    function readDlgStyle() {
+        try {
+            var v = localStorage.getItem(DLG_KEY);
+            if (DLG_STYLES.indexOf(v) >= 0) { return v; }
+        } catch (e) {}
+        return 'glass';
+    }
+
+    function applyDlgStyle(style) {
+        if (DLG_STYLES.indexOf(style) < 0) { style = 'glass'; }
+        var app = q('#app-container');
+        if (app) { app.setAttribute('data-vn-dlg', style); }
+        qa('.vn-dlg-chip').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', String(btn.getAttribute('data-vn-dlg-opt') === style));
+        });
+        try { localStorage.setItem(DLG_KEY, style); } catch (e) {}
+        // 面板换高度后，立绘底边与长图背景都要重算
+        scheduleSync();
+        refreshBackgroundPan();
+    }
+
+    function bindDlgSeg() {
+        var seg = q('#vn-dlg-seg');
+        if (!seg || seg.dataset.vnBound === '1') { return; }
+        seg.dataset.vnBound = '1';
+        seg.addEventListener('click', function (ev) {
+            var btn = ev.target.closest ? ev.target.closest('.vn-dlg-chip') : null;
+            if (!btn) { return; }
+            ev.preventDefault();
+            ev.stopPropagation();
+            applyDlgStyle(btn.getAttribute('data-vn-dlg-opt'));
+        });
+    }
+
+    /* ---------------------------------------------------------------------
+       9. 面板关闭键
+       —— 紧凑模式下四个面板是铺满消息框的抽屉，顶栏按钮被盖住，没有出口。
+          关闭方式用"再点一次原来的触发按钮"，而不是直接 removeClass：
+          音乐面板的 isMusicPanelOpen 等内部状态只在那条处理器里复位，
+          直接改 class 会让状态歪掉（下次点音乐打不开）。
+       --------------------------------------------------------------------- */
+    var SHEET_PAIRS = [
+        ['#settings-menu', '#settings-btn'],
+        ['#music-player-panel', '#music-btn'],
+        ['#brightness-popover', '#brightness-btn'],
+        ['#dialogue-hide-popup', '#dialogue-hide-btn']
+    ];
+
+    function panelIsOpen(sel) {
+        var el = q(sel);
+        if (!el) { return false; }
+        if (sel === '#dialogue-hide-popup') {
+            return W.getComputedStyle(el).display !== 'none';
+        }
+        return el.classList.contains('active');
+    }
+
+    function syncSheetClose() {
+        var btn = q('#vn-sheet-close');
+        if (!btn) { return; }
+        var open = SHEET_PAIRS.some(function (p) { return panelIsOpen(p[0]); });
+        btn.classList.toggle('is-hidden', !open);
+    }
+
+    function closeSheets() {
+        SHEET_PAIRS.forEach(function (p) {
+            if (!panelIsOpen(p[0])) { return; }
+            var trigger = q(p[1]);
+            if (trigger) { trigger.click(); }
+        });
+    }
+
+    function bindSheetClose() {
+        var btn = q('#vn-sheet-close');
+        if (btn && btn.dataset.vnBound !== '1') {
+            btn.dataset.vnBound = '1';
+            btn.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                closeSheets();
+            });
+        }
+
+        /* 面板也可能被外部点击、Esc、重置设置关掉，
+           所以对 class/style 变化做观察，而不是只在点击后算一次 */
+        if (W.MutationObserver && !window.__vnSheetObserved) {
+            window.__vnSheetObserved = true;
+            var mo = new MutationObserver(syncSheetClose);
+            SHEET_PAIRS.forEach(function (p) {
+                var el = q(p[0]);
+                if (el) { mo.observe(el, { attributes: true, attributeFilter: ['class', 'style'] }); }
+            });
+        }
+        syncSheetClose();
+    }
+
+    /* ---------------------------------------------------------------------
+       10. 启动：等原型逻辑（jQuery + brightnessManager）就绪后再接管
        --------------------------------------------------------------------- */
     function boot() {
         if (started) { return; }
@@ -6563,6 +7608,11 @@
         bindBrightnessButton();
         bindFullscreenHint();
         bindTouchGestures();
+        bindAnimSeg();
+        applyAnimLevel(readAnimLevel());
+        bindDlgSeg();
+        applyDlgStyle(readDlgStyle());
+        bindSheetClose();
 
         // 对话框尺寸 / 文字变化
         if (W.ResizeObserver) {
